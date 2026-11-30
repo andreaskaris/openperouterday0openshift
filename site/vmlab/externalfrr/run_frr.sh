@@ -46,7 +46,7 @@ CLUSTER_DOMAIN="${CLUSTER_NAME}.${BASE_DOMAIN}"
 API_VIP="${API_VIP:-192.168.110.10}"
 INGRESS_VIP="${INGRESS_VIP:-192.168.110.11}"
 CONTAINER_NAME="externalfrr"
-FRR_IMAGE="${FRR_IMAGE:-quay.io/frrouting/frr:10.5.1}"
+FRR_IMAGE="${FRR_IMAGE:-quay.io/frrouting/frr:10.7.1}"
 FRR_CONF_DIR="${SCRIPTDIR}/config"
 
 echo "============================================="
