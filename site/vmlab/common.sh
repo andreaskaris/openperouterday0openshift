@@ -1,5 +1,11 @@
 #!/bin/bash
 
+print_step() {
+  echo "============================================="
+  echo "${1}"
+  echo "============================================="
+}
+
 print_vm_details() {
   echo "  Masters:"
   echo "    mem: ${MASTER_MEMORY}"
@@ -21,7 +27,8 @@ print_vm_interface() {
 
 print_host_interface() {
   echo "  Host interface:"
-  echo "    Host side: ${HOST_IFACE}"
+  echo "    Bridge: ${HOST_IFACE_BRIDGE}"
+  echo "    Host side: ${HOST_IFACE_HOST}"
   echo "    Container side: ${HOST_IFACE_CONTAINER}"
 }
 
