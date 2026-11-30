@@ -6,77 +6,46 @@ if (( EUID != 0 )); then
     exit 1
 fi
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-source "${script_dir}"/common.sh
+SCRIPTDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "${SCRIPTDIR}"/common.sh
 
 VM_IFACE="${VM_IFACE:-opelabu}"
 VM_IFACE_BRIDGE="${VM_IFACE}-br"
-VM_IFACE_VM="${VM_IFACE}-vm"
 VM_IFACE_CONTAINER="${VM_IFACE}-ctr"
+VM_IFACE_VM="${VM_IFACE}-vm"
 
 HOST_IFACE="${HOST_IFACE:-opelabh}"
+HOST_IFACE_BRIDGE="${HOST_IFACE}-br"
 HOST_IFACE_CONTAINER="${HOST_IFACE}-ctr"
+HOST_IFACE_HOST="${HOST_IFACE}-host"
 
-echo "============================================="
-echo "Tearing down infrastructure with the following characteristics:"
-echo "============================================="
-print_vm_interface
-echo ""
-print_host_interface
-
-libvirt=(virsh -c qemu:///system)
-work_dir=/var/lib/libvirt/images/openpe-lab
+print_step "Tearing down libvirt components"
+VIRSH=(virsh -c qemu:///system)
+WORKDIR=/var/lib/libvirt/images/openpe-lab
 for name in master-0 master-1 master-2 worker-0 worker-1; do
     domain="openpe-$name"
-    if "${libvirt[@]}" dominfo "$domain" >/dev/null 2>&1; then
-        "${libvirt[@]}" destroy "$domain" >/dev/null 2>&1 || true
-        "${libvirt[@]}" undefine "$domain"
+    if "${VIRSH[@]}" dominfo "${domain}" >/dev/null 2>&1; then
+        "${VIRSH[@]}" destroy "${domain}" || true
+        "${VIRSH[@]}" undefine "${domain}" || true
     fi
     pf_domain="pf-$name"
-    if "${libvirt[@]}" net-info "$pf_domain" >/dev/null 2>&1; then
-        "${libvirt[@]}" net-destroy "$pf_domain" >/dev/null 2>&1 || true
-        "${libvirt[@]}" net-undefine "$pf_domain"
+    if "${VIRSH[@]}" net-info "${pf_domain}" >/dev/null 2>&1; then
+        "${VIRSH[@]}" net-destroy "${pf_domain}" || true
+        "${VIRSH[@]}" net-undefine "${pf_domain}" || true
     fi
 done
-
-# The upstream cleanup script names lo-vtep, but run_frr.sh creates lo-und.
-if [[ -d $work_dir/externalfrr ]]; then
-    for entry in dnsmasq:/run/dnsmasq-vrf-red.pid chronyd:/run/chronyd-vrf.pid; do
-        service=${entry%%:*}
-        pidfile=${entry#*:}
-        if [[ -f $pidfile ]]; then
-            pid=$(< "$pidfile")
-            if [[ $pid =~ ^[1-9][0-9]*$ && -r /proc/$pid/comm ]] &&
-                [[ $(< "/proc/$pid/comm") == "$service" ]]; then
-                kill "$pid" || true
-            fi
-            rm -f "$pidfile"
-        fi
-    done
-    podman rm -f externalfrr >/dev/null 2>&1 || true
-    nft delete table inet srv6-vrf-notrack >/dev/null 2>&1 || true
-    firewall-cmd --zone=trusted --remove-interface=red >/dev/null 2>&1 || true
-    for link in lo-extra lored lo-und red; do
-        ip link del "$link" >/dev/null 2>&1 || true
-    done
-    if [[ -f $work_dir/sysctls ]]; then
-        while IFS= read -r setting; do sysctl -qw "$setting" || true; done < "$work_dir/sysctls"
-    fi
-fi
-docker rm -f openpe-externalfrr openpe-tor >/dev/null 2>&1 || true
-ip link del opelabtor >/dev/null 2>&1 || true
 
 for network in openpe-underlay openpe-management; do
-    if "${libvirt[@]}" net-info "$network" >/dev/null 2>&1; then
-        "${libvirt[@]}" net-destroy "$network" >/dev/null 2>&1 || true
-        "${libvirt[@]}" net-undefine "$network"
-    fi
+    "${VIRSH[@]}" net-destroy "${network}" || true
+    "${VIRSH[@]}" net-undefine "${network}" || true
 done
 
-rm -rf /run/openpe-lab-externalfrr /run/openpe-lab-tor "$work_dir"
+print_step "Tearing down podman components"
+VM_NETWORK="${VM_IFACE_BRIDGE}" HOST_NETWORK="${HOST_IFACE_BRIDGE}" "${SCRIPTDIR}/externalfrr/frr-down.sh"
+rm -rf "${WORKDIR}"
 
-
-vm_veth_down "${VM_IFACE_BRIDGE}" "${VM_IFACE_VM}" "${VM_IFACE_CONTAINER}"
-veth_down "${HOST_IFACE}" "${HOST_IFACE_CONTAINER}"
+print_step "Removing DNS"
+dnsline="192.168.110.10 api.sno-lab.example.com"
+sed -i "/${dnsline}/d" /etc/hosts
 
 echo 'OpenPERouter lab removed.'

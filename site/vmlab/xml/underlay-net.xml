@@ -1,5 +1,5 @@
 <network>
   <name>openpe-underlay</name>
-  <bridge name='${VM_IFACE_BRIDGE}' />
+  <bridge name='${VM_BRIDGE}' />
   <forward mode="bridge"/>
 </network>

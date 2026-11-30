@@ -21,13 +21,13 @@
     </disk>
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='$WORK_DIR/appliance.iso'/>
+      <source file='$WORKDIR/appliance.iso'/>
       <target dev='sda' bus='sata'/>
       <readonly/>
     </disk>
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='$WORK_DIR/config-image.iso'/>
+      <source file='$WORKDIR/agentconfig.noarch.iso'/>
       <target dev='sdb' bus='sata'/>
       <readonly/>
     </disk>
