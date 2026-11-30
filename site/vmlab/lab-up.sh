@@ -74,6 +74,9 @@ VM_IFACE_CONTAINER="${VM_IFACE}-ctr"
 VM_IPV4="${VM_IPV4:-192.168.111.1/24}"
 VM_IPV6="${VM_IPV6:-fd2e:6f44:5dd8:c956::1/120}"
 
+HOST_IFACE="${HOST_IFACE:-opelabh}"
+HOST_IFACE_CONTAINER="${HOST_IFACE}-ctr"
+
 echo "============================================="
 echo "Configuring nodes with the following characteristics:"
 echo "============================================="
@@ -82,6 +85,8 @@ echo ""
 print_vm_interface
 echo "    IPv4 address: ${VM_IPV4}"
 echo "    IPv6 address: ${VM_IPV6}"
+echo ""
+print_host_interface
 
 "${libvirt[@]}" list --all >/dev/null || { echo 'Cannot connect to system libvirt' >&2; exit 1; }
 podman info >/dev/null || { echo 'Cannot connect to Podman' >&2; exit 1; }
@@ -133,6 +138,7 @@ for key in net.ipv4.ip_forward net.ipv6.conf.all.forwarding net.ipv6.seg6_flowla
 done
 
 vm_veth_up "${VM_IFACE_BRIDGE}" "${VM_IFACE_VM}" "${VM_IFACE_CONTAINER}" "${VM_IPV4}" "${VM_IPV6}"
+veth_up "${HOST_IFACE}" "${HOST_IFACE_CONTAINER}"
 
 export VM_IFACE_BRIDGE
 envsubst < "$script_dir/xml/underlay-net.xml" > "$WORK_DIR/underlay.xml"

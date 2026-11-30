@@ -19,6 +19,12 @@ print_vm_interface() {
   echo "    Container side: ${VM_IFACE_CONTAINER}"
 }
 
+print_host_interface() {
+  echo "  Host interface:"
+  echo "    Host side: ${HOST_IFACE}"
+  echo "    Container side: ${HOST_IFACE_CONTAINER}"
+}
+
 vm_veth_up() {
   local bridge
   local iface_bridge
@@ -38,10 +44,19 @@ vm_veth_up() {
   ip address add dev "${bridge}" "${ipv6}"
   ip link set dev "${bridge}" up
 
-  ip link add "${iface_bridge}" type veth peer "${iface_peer}"
+  veth_up "${iface_bridge}" "${iface_peer}"
   ip link set dev "${iface_bridge}" master "${bridge}"
-  ip link set dev "${iface_bridge}" up
-  ip link set dev "${iface_peer}" up
+}
+
+veth_up() {
+  local iface_left
+  local iface_right
+  iface_left="${1}"
+  iface_right="${2}"
+
+  ip link add "${iface_left}" type veth peer "${iface_right}"
+  ip link set dev "${iface_left}" up
+  ip link set dev "${iface_right}" up
 }
 
 vm_veth_down() {
@@ -54,6 +69,15 @@ vm_veth_down() {
   iface_peer="${3}"
 
   ip link del "${bridge}" || true
-  ip link del "${iface_bridge}" || true
-  ip link del "${iface_peer}"  || true
+  veth_down "${iface_bridge}" "${iface_peer}"
+}
+
+veth_down() {
+  local iface_left
+  local iface_right
+  iface_left="${1}"
+  iface_right="${2}"
+
+  ip link del "${iface_left}" || true
+  ip link del "${iface_right}"  || true
 }

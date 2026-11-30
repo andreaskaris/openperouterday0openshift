@@ -14,10 +14,15 @@ VM_IFACE_BRIDGE="${VM_IFACE}-br"
 VM_IFACE_VM="${VM_IFACE}-vm"
 VM_IFACE_CONTAINER="${VM_IFACE}-ctr"
 
+HOST_IFACE="${HOST_IFACE:-opelabh}"
+HOST_IFACE_CONTAINER="${HOST_IFACE}-ctr"
+
 echo "============================================="
 echo "Tearing down infrastructure with the following characteristics:"
 echo "============================================="
 print_vm_interface
+echo ""
+print_host_interface
 
 libvirt=(virsh -c qemu:///system)
 work_dir=/var/lib/libvirt/images/openpe-lab
@@ -72,5 +77,6 @@ rm -rf /run/openpe-lab-externalfrr /run/openpe-lab-tor "$work_dir"
 
 
 vm_veth_down "${VM_IFACE_BRIDGE}" "${VM_IFACE_VM}" "${VM_IFACE_CONTAINER}"
+veth_down "${HOST_IFACE}" "${HOST_IFACE_CONTAINER}"
 
 echo 'OpenPERouter lab removed.'
