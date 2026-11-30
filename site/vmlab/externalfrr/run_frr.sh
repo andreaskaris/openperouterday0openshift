@@ -18,7 +18,7 @@ set -euo pipefail
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- Configuration ---
-ISIS_IFACE="${ISIS_IFACE:-sno-labbm}"
+VM_IFACE="${VM_IFACE:-sno-labbm}"
 
 BGP_AS="${BGP_AS:-65500}"
 IFS=' ' read -ra PE_INDICES <<< "${PE_INDICES:-2 3 4 5 6}"
@@ -52,7 +52,7 @@ FRR_CONF_DIR="${SCRIPTDIR}/config"
 echo "============================================="
 echo "External FRR — RemotePE (ISIS + SRv6)"
 echo "============================================="
-echo "  ISIS iface:     ${ISIS_IFACE}"
+echo "  ISIS iface:     ${VM_IFACE}"
 echo "  Router ID:      ${ROUTER_ID}"
 echo "  Loopback IPv6:  ${LOOPBACK_V6}"
 echo "  SRv6 source:    ${SRV6_SOURCE}"
@@ -78,9 +78,9 @@ sudo ip -6 addr add "${SRV6_SOURCE}/128" dev "${VTEP_LO}" 2>/dev/null || true
 sudo sysctl -w "net.ipv4.conf.${VTEP_LO}.rp_filter=0" >/dev/null
 
 # --- Underlay IPv6 on ISIS interface ---
-echo "Adding underlay IPv6 ${UNDERLAY_V6}/64 to ${ISIS_IFACE}..."
-sudo ip -6 addr add "${UNDERLAY_V6}/64" dev "${ISIS_IFACE}" 2>/dev/null || true
-sudo sysctl -w "net.ipv4.conf.${ISIS_IFACE}.rp_filter=0" >/dev/null
+echo "Adding underlay IPv6 ${UNDERLAY_V6}/64 to ${VM_IFACE}..."
+sudo ip -6 addr add "${UNDERLAY_V6}/64" dev "${VM_IFACE}" 2>/dev/null || true
+sudo sysctl -w "net.ipv4.conf.${VM_IFACE}.rp_filter=0" >/dev/null
 
 # --- SRv6 sysctls ---
 echo "Setting SRv6 sysctls..."
@@ -89,7 +89,7 @@ sudo sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null
 sudo sysctl -w net.ipv6.seg6_flowlabel=1 >/dev/null 2>&1 || true
 sudo sysctl -w net.ipv6.conf.all.seg6_enabled=1 >/dev/null 2>&1 || true
 sudo sysctl -w net.ipv6.conf.default.seg6_enabled=1 >/dev/null 2>&1 || true
-sudo sysctl -w "net.ipv6.conf.${ISIS_IFACE}.seg6_enabled=1" >/dev/null 2>&1 || true
+sudo sysctl -w "net.ipv6.conf.${VM_IFACE}.seg6_enabled=1" >/dev/null 2>&1 || true
 sudo sysctl -w net.ipv6.conf.lo.seg6_enabled=1 >/dev/null 2>&1 || true
 sudo sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null 2>&1 || true
 sudo sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null 2>&1 || true
@@ -172,7 +172,7 @@ debug bgp zebra
 debug bgp updates
 debug bgp neighbor-events
 !
-interface ${ISIS_IFACE}
+interface ${VM_IFACE}
  ipv6 router isis PE
 exit
 !

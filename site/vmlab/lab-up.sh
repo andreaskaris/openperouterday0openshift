@@ -9,6 +9,9 @@ if (( EUID != 0 )) || (( $# != 2 )); then
     exit 1
 fi
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "${script_dir}"/common.sh
+
 for command in podman sudo nft dnsmasq chronyd virsh qemu-img ip sysctl envsubst; do
     command -v "$command" >/dev/null || { echo "Missing command: $command" >&2; exit 1; }
 done
@@ -18,7 +21,6 @@ appliance=$(realpath "$1")
 config_image=$(realpath "$2")
 [[ -f $appliance && -f $config_image ]] || { echo 'Both ISO files must exist' >&2; exit 1; }
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 export WORK_DIR=/var/lib/libvirt/images/openpe-lab
 libvirt=(virsh -c qemu:///system)
 names=(master-0 master-1 master-2 worker-0 worker-1)
@@ -65,7 +67,12 @@ done
 (( MASTER_DISK >= MIN_DISK )) || { echo "MASTER_DISK must be at least ${MIN_DISK}" >&2; exit 1; }
 (( WORKER_DISK >= MIN_DISK )) || { echo "WORKER_DISK must be at least ${MIN_DISK}" >&2; exit 1; }
 
-ISIS_IFACE="${ISIS_IFACE:-opelabu}"
+VM_IFACE="${VM_IFACE:-opelabu}"
+VM_IFACE_BRIDGE="${VM_IFACE}-br"
+VM_IFACE_VM="${VM_IFACE}-vm"
+VM_IFACE_CONTAINER="${VM_IFACE}-ctr"
+VM_IPV4="${VM_IPV4:-192.168.111.1/24}"
+VM_IPV6="${VM_IPV6:-fd2e:6f44:5dd8:c956::1/120}"
 
 echo "============================================="
 echo "Configuring nodes with the following characteristics:"
@@ -80,13 +87,18 @@ echo "    mem: ${WORKER_MEMORY}"
 echo "    disk: ${WORKER_DISK}G"
 echo "    vcpu: ${WORKER_VCPU}"
 echo ""
-echo "  IS-IS interface: ${ISIS_IFACE}"
+echo "  IS-IS interface:"
+echo "    Bridge: ${VM_IFACE_BRIDGE}"
+echo "    VM side: ${VM_IFACE_VM}"
+echo "    Container side: ${VM_IFACE_CONTAINER}"
+echo "    IPv4 address: ${VM_IPV4}"
+echo "    IPv6 address: ${VM_IPV6}"
 
 "${libvirt[@]}" list --all >/dev/null || { echo 'Cannot connect to system libvirt' >&2; exit 1; }
 podman info >/dev/null || { echo 'Cannot connect to Podman' >&2; exit 1; }
 
 [[ ! -e $WORK_DIR ]] || { echo 'Lab files already exist; run lab-down.sh first' >&2; exit 1; }
-for link in "${ISIS_IFACE}" opelabm opelabtor red lo-und lored lo-extra; do
+for link in "${VM_IFACE_VM}" opelabm opelabtor red lo-und lored lo-extra; do
     if ip link show "$link" >/dev/null 2>&1; then
         echo "Network link already exists: $link" >&2
         exit 1
@@ -131,7 +143,9 @@ for key in net.ipv4.ip_forward net.ipv6.conf.all.forwarding net.ipv6.seg6_flowla
     fi
 done
 
-export ISIS_IFACE
+vm_veth_up "${VM_IFACE_BRIDGE}" "${VM_IFACE_VM}" "${VM_IFACE_CONTAINER}" "${VM_IPV4}" "${VM_IPV6}"
+
+export VM_IFACE_BRIDGE
 envsubst < "$script_dir/xml/underlay-net.xml" > "$WORK_DIR/underlay.xml"
 envsubst < "$script_dir/xml/management-net.xml" > "$WORK_DIR/management.xml"
 for network in underlay management; do
@@ -140,7 +154,7 @@ for network in underlay management; do
 done
 
 # The unmodified upstream script runs FRR, DNS, and NTP on the host network.
-ISIS_IFACE="${ISIS_IFACE}" "$WORK_DIR/externalfrr/run_frr.sh"
+VM_IFACE="${VM_IFACE_CONTAINER}" "$WORK_DIR/externalfrr/run_frr.sh"
 
 # PCI buses 1/2/3 give the guests enp1s0/enp2s0/enp3s0.
 # enp2s0 MACs match srv6fullconfig/configimage/agent-config.yaml.

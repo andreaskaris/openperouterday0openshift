@@ -6,6 +6,14 @@ if (( EUID != 0 )); then
     exit 1
 fi
 
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "${script_dir}"/common.sh
+
+VM_IFACE="${VM_IFACE:-opelabu}"
+VM_IFACE_BRIDGE="${VM_IFACE}-br"
+VM_IFACE_VM="${VM_IFACE}-vm"
+VM_IFACE_CONTAINER="${VM_IFACE}-ctr"
+
 libvirt=(virsh -c qemu:///system)
 work_dir=/var/lib/libvirt/images/openpe-lab
 for name in master-0 master-1 master-2 worker-0 worker-1; do
@@ -56,4 +64,8 @@ for network in openpe-underlay openpe-management; do
 done
 
 rm -rf /run/openpe-lab-externalfrr /run/openpe-lab-tor "$work_dir"
+
+
+vm_veth_down "${VM_IFACE_BRIDGE}" "${VM_IFACE_VM}" "${VM_IFACE_CONTAINER}"
+
 echo 'OpenPERouter lab removed.'

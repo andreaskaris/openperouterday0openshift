@@ -1,6 +1,5 @@
 <network>
   <name>openpe-underlay</name>
-  <bridge name='${ISIS_IFACE}' stp='off' delay='0'/>
-  <ip family='ipv6' address='fd2e:6f44:5dd8:c956::1' prefix='120' />
-  <ip address='192.168.111.1' prefix='24' />
+  <bridge name='${VM_IFACE_BRIDGE}' />
+  <forward mode="bridge"/>
 </network>
