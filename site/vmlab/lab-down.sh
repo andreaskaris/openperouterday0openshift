@@ -14,6 +14,11 @@ VM_IFACE_BRIDGE="${VM_IFACE}-br"
 VM_IFACE_VM="${VM_IFACE}-vm"
 VM_IFACE_CONTAINER="${VM_IFACE}-ctr"
 
+echo "============================================="
+echo "Tearing down infrastructure with the following characteristics:"
+echo "============================================="
+print_vm_interface
+
 libvirt=(virsh -c qemu:///system)
 work_dir=/var/lib/libvirt/images/openpe-lab
 for name in master-0 master-1 master-2 worker-0 worker-1; do
