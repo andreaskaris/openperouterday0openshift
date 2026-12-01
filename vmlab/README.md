@@ -13,25 +13,28 @@ yum update -y
 reboot
 ```
 
-Save the secret obtained from https://cloud.redhat.com/openshift/install/pull-secret to `/opt/pull_secret.json`.
+ii. Save the secret obtained from https://cloud.redhat.com/openshift/install/pull-secret to `/opt/pull_secret.json`.
 
-iv. Install tools and prerequisites:
+iii. Install tools and prerequisites:
 
 ```
-yum install -y butane coreos-installer tmux podman pip go ansible-core
+yum install -y butane coreos-installer tmux podman pip jq libvirt
+pip install yq
 ```
+
+> Note: The `yq` from `pip` (the Python wrapper around `jq`) is required by the image build scripts.
 
 Deploy:
 ==============================
 
-Start a `tmux`. Inside the `tmux` session, run the following steps or run `redeploy.sh` (see below).
+Start a `tmux`. Inside the `tmux` session, run the following steps.
 
 Build the appliance:
 
 ```
-pushd srv6fullconfig/
-SSH_PUB_KEY="$(cat ~/.ssh/id_rsa.pub)" appliance/generate_appliance.sh /opt/pull_secret.json
-SSH_PUB_KEY="$(cat ~/.ssh/id_rsa.pub)" configimage/generate_config_image.sh /opt/pull_secret.json
+pushd day0-kernel/
+appliance/generate_appliance.sh /opt/pull_secret.json ~/.ssh/id_rsa.pub
+configimage/generate_config_image.sh /opt/pull_secret.json
 popd
 ```
 
@@ -40,8 +43,12 @@ popd
 Deploy the virtual environment:
 
 ```
-./site/vmlab/lab-up.sh ./srv6fullconfig/appliance/appliance.iso ./srv6fullconfig/configimage/configimage/agentconfig.noarch.iso
+./vmlab/lab-up.sh ./day0-kernel/appliance/appliance.iso ./day0-kernel/configimage/configimage/agentconfig.noarch.iso
 ```
+
+> Note: VM sizing can be adjusted via the `MASTER_MEMORY`, `MASTER_DISK`, `MASTER_VCPU`, `WORKER_MEMORY`,
+> `WORKER_DISK` and `WORKER_VCPU` environment variables (defaults: 16384 MB / 100 GB / 8 vCPU for the masters,
+> 8192 MB / 100 GB / 4 vCPU for the workers; disks must be at least 100 GB).
 
 Monitoring / verification:
 ==============================
@@ -49,25 +56,19 @@ Monitoring / verification:
 The installer is configured to use the VRF for bootstrap-complete and install-complete, so you should be able to follow the install
 status without issues.
 
-In case you need to trigger the `wait-for` command manually, you can run:
-
-```
-ip vrf exec red ./srv6fullconfig/appliance/cache/4.22.3-x86_64/openshift-install agent wait-for install-complete --dir ./ocp/sno-lab/configimage --log-level=debug
-```
-
 Verify the OpenShift cluster status with:
 
 ```
-export KUBECONFIG=$(pwd)/srv6fullconfig/configimage/configimage/auth/kubeconfig
-ip vrf exec red oc get nodes
-ip vrf exec red oc get clusterversion
-ip vrf exec red oc get co
+export KUBECONFIG=$(pwd)/day0-kernel/configimage/configimage/auth/kubeconfig
+oc get nodes
+oc get clusterversion
+oc get co
 ```
 
 You can verify the overlay status from the `FRR` pod:
 
 ```
-for cmd in "show isis neighbor" "show bgp summary" "show bgp ipv4 vpn" "show segment-routing srv6 locator"; do podman exec -it externalfrr vtysh -c "$cmd"; done
+for cmd in "show isis neighbor" "show bgp summary" "show bgp ipv4 vpn" "show segment-routing srv6 locator"; do podman exec -it external-frr vtysh -c "$cmd"; done
 ``` 
 
 And on the nodes themselves:
@@ -84,18 +85,12 @@ Full cleanup:
 To do a full cleanup (contrary to a partial cleanup that still leaves the registry and virtual machines, etc.), run:
 
 ```
-./site/vmlab/lab-down.sh
-```
-
-Remove entries from `/etc/hosts`:
-
-```
-vim /etc/hosts
+./vmlab/lab-down.sh
 ```
 
 In order to clean the appliance image for a full rebuild (e.g. if you change images and need the change
 to be reflected in the mirror):
 
 ```
-rm -rf ./srv6fullconfig/appliance/cache
+rm -rf ./day0-kernel/appliance/cache
 ```

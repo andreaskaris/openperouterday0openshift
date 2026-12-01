@@ -3,7 +3,7 @@
 
 set -euo pipefail
 
-SCRIPTDIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPTDIR}"/common.sh
 
@@ -12,8 +12,8 @@ if (( EUID != 0 )) || (( $# != 2 )); then
   print_usage
   exit 1
 fi
-APPLIANCE_IMAGE=$(realpath "${1}")
-CONFIG_IMAGE=$(realpath "${2}")
+APPLIANCE_IMAGE="$(realpath "${1}")"
+CONFIG_IMAGE="$(realpath "${2}")"
 if ! [[ -f "${APPLIANCE_IMAGE}" && -f "${CONFIG_IMAGE}" ]]; then
   print_usage
   exit 1
@@ -58,14 +58,14 @@ podman info >/dev/null || { echo 'Cannot connect to Podman' >&2; exit 1; }
 
 print_step "Checking that libvirt resources were properly cleaned up from previous run"
 for network in openpe-underlay openpe-management; do
-    if "${VIRSH[@]}" net-info "$network" >/dev/null 2>&1; then
-        echo "libvirt network already exists: $network" >&2
+    if "${VIRSH[@]}" net-info "${network}" >/dev/null 2>&1; then
+        echo "libvirt network already exists: ${network}" >&2
         exit 1
     fi
 done
 for name in "${NAMES[@]}"; do
-    if "${VIRSH[@]}" dominfo "openpe-$name" >/dev/null 2>&1; then
-        echo "libvirt domain already exists: openpe-$name" >&2
+    if "${VIRSH[@]}" dominfo "openpe-${name}" >/dev/null 2>&1; then
+        echo "libvirt domain already exists: openpe-${name}" >&2
         exit 1
     fi
 done

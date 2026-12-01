@@ -1,7 +1,7 @@
 <domain type='kvm'>
-  <name>$VM_NAME</name>
-  <memory unit='MiB'>$VM_MEMORY_MIB</memory>
-  <vcpu>$VM_VCPUS</vcpu>
+  <name>${VM_NAME}</name>
+  <memory unit='MiB'>${VM_MEMORY_MIB}</memory>
+  <vcpu>${VM_VCPUS}</vcpu>
   <os>
     <type arch='x86_64' machine='q35'>hvm</type>
     <boot dev='hd'/>
@@ -15,19 +15,19 @@
     </iommu>
     <disk type='file' device='disk'>
       <driver name='qemu' type='qcow2'/>
-      <source file='$VM_DISK_IMAGE'/>
+      <source file='${VM_DISK_IMAGE}'/>
       <target dev='vda' bus='virtio'/>
       <address type='pci' domain='0x0000' bus='0x04' slot='0x00' function='0x0'/>
     </disk>
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='$LIBVIRT_WORKDIR/appliance.iso'/>
+      <source file='${LIBVIRT_WORKDIR}/appliance.iso'/>
       <target dev='sda' bus='sata'/>
       <readonly/>
     </disk>
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='$LIBVIRT_WORKDIR/agentconfig.noarch.iso'/>
+      <source file='${LIBVIRT_WORKDIR}/agentconfig.noarch.iso'/>
       <target dev='sdb' bus='sata'/>
       <readonly/>
     </disk>
@@ -61,20 +61,20 @@
     </controller>
     <controller type='sata' index='0'/>
     <interface type='network'>
-      <mac address='$IDLE_MAC'/>
+      <mac address='${IDLE_MAC}'/>
       <source network='openpe-management'/>
       <model type='virtio'/>
       <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
     </interface>
     <interface type='network'>
-      <mac address='$UNDERLAY_MAC'/>
+      <mac address='${UNDERLAY_MAC}'/>
       <source network='openpe-underlay'/>
       <model type='virtio'/>
       <driver name='vhost' iommu='on' ats='on'/>
       <address type='pci' domain='0x0000' bus='0x02' slot='0x00' function='0x0'/>
     </interface>
     <interface type='network'>
-      <mac address='$MANAGEMENT_MAC'/>
+      <mac address='${MANAGEMENT_MAC}'/>
       <source network='openpe-management'/>
       <model type='virtio'/>
       <address type='pci' domain='0x0000' bus='0x03' slot='0x00' function='0x0'/>
@@ -82,7 +82,7 @@
 
     <!-- PCI bus 0x06: VLAN 42 leaves this port tagged -->
     <interface type='bridge'>
-      <source bridge='pf-$NODE_NAME'/>
+      <source bridge='pf-${NODE_NAME}'/>
       <vlan trunk='yes'>
         <tag id='42'/>
       </vlan>
@@ -93,7 +93,7 @@
 
     <!-- PCI bus 0x05: untagged traffic from the guest enters VLAN 42 -->
     <interface type='bridge'>
-      <source bridge='pf-$NODE_NAME'/>
+      <source bridge='pf-${NODE_NAME}'/>
       <vlan>
         <tag id='42'/>
       </vlan>
