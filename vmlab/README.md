@@ -29,21 +29,21 @@ Deploy:
 
 Start a `tmux`. Inside the `tmux` session, run the following steps.
 
-Build the appliance:
+Build the appliance ISO and the config image ISO:
 
 ```
-pushd day0-kernel/
-appliance/generate_appliance.sh /opt/pull_secret.json ~/.ssh/id_rsa.pub
-configimage/generate_config_image.sh /opt/pull_secret.json
-popd
+SSH_PUB_KEY="$(cat ~/.ssh/id_rsa.pub)" day0-kernel/generate_isos.sh /tmp/workdir /opt/pull_secret.json
 ```
+
+> Note: All build artifacts are generated inside the work directory (`/tmp/workdir` in this example). `SSH_PUB_KEY` is
+> optional; omit it if you do not want an SSH key injected into the nodes.
 
 > Note: See `Full cleanup` for cleanup instructions.
 
 Deploy the virtual environment:
 
 ```
-./vmlab/lab-up.sh ./day0-kernel/appliance/appliance.iso ./day0-kernel/configimage/configimage/agentconfig.noarch.iso
+./vmlab/lab-up.sh /tmp/workdir/appliance/appliance.iso /tmp/workdir/configimage/agentconfig.noarch.iso
 ```
 
 > Note: VM sizing can be adjusted via the `MASTER_MEMORY`, `MASTER_DISK`, `MASTER_VCPU`, `WORKER_MEMORY`,
@@ -59,7 +59,7 @@ status without issues.
 Verify the OpenShift cluster status with:
 
 ```
-export KUBECONFIG=$(pwd)/day0-kernel/configimage/configimage/auth/kubeconfig
+export KUBECONFIG=/tmp/workdir/configimage/auth/kubeconfig
 oc get nodes
 oc get clusterversion
 oc get co
@@ -92,5 +92,5 @@ In order to clean the appliance image for a full rebuild (e.g. if you change ima
 to be reflected in the mirror):
 
 ```
-rm -rf ./day0-kernel/appliance/cache
+rm -rf /tmp/workdir/appliance/cache
 ```
