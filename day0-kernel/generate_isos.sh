@@ -33,13 +33,19 @@ if [[ -z "${PULL_SECRET_FILE}" || ! -f "${PULL_SECRET_FILE}" ]]; then
     exit 1
 fi
 
-# Propagate SSH_PUB_KEY to the child scripts only when it is set to a
-# non-empty value. Exporting it unconditionally (SSH_PUB_KEY="${SSH_PUB_KEY:-}")
-# would make the [[ -v SSH_PUB_KEY ]] check in generate_machineconfigs.sh pass
-# even when no key was provided, producing MachineConfigs with an empty
-# sshAuthorizedKeys entry.
+# Propagate the build overrides to the child scripts only when they are set;
+# otherwise generate_appliance.sh applies its built-in defaults.
 if [[ -n "${SSH_PUB_KEY:-}" ]]; then
     export SSH_PUB_KEY
+fi
+if [[ -n "${IMAGE_OPENPEROUTER_OPERATOR:-}" ]]; then
+    export IMAGE_OPENPEROUTER_OPERATOR
+fi
+if [[ -n "${OCP_RELEASE_VERSION:-}" ]]; then
+    export OCP_RELEASE_VERSION
+fi
+if [[ -n "${OPENSHIFT_RELEASE_IMAGE:-}" ]]; then
+    export OPENSHIFT_RELEASE_IMAGE
 fi
 
 print_step "Running script generate_appliance.sh"
