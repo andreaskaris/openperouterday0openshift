@@ -5,78 +5,93 @@
 # `openshift-install agent create config-image` to produce the config-image
 # ISO that the appliance mounts at first boot.
 #
-# Usage: generate_config_image.sh <pull_secret_file> [config_image_dir]
+# Usage: generate_config_image.sh <WORKDIR> <PULL_SECRET_FILE>
 #
-#   pull_secret_file  Path to the pull secret JSON file (required)
-#   config_image_dir  Working directory for config-image generation
-#                     (default: ./configimage)
+#   WORKDIR           Working directory holding the appliance build
+#                     output; openshift-install is taken from
+#                     <WORKDIR>/appliance/cache (required, must exist)
+#   PULL_SECRET_FILE  Path to the pull secret JSON file (required)
 #
-# The ISO is written to <config_image_dir>/agentconfig.noarch.iso
+# The ISO is written to <WORKDIR>/configimage/agentconfig.noarch.iso
 #
 # Requires: butane, jq, yq
 
 set -euo pipefail
 
+SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+print_usage() {
+    echo "Usage: ${0} <WORKDIR> <PULL_SECRET_FILE>"
+}
+
+print_step() {
+  echo "============================================="
+  echo "${1}"
+  echo "============================================="
+}
+
+print_step "Checking parameters"
+WORKDIR="${1:-}"
+PULL_SECRET_FILE="${2:-}"
+if [[ -z "${WORKDIR}" ]]; then
+    echo "ERROR: <WORKDIR> not provided"
+    print_usage
+    exit 1
+fi
+if ! [[ -d "${WORKDIR}" ]]; then
+    echo "ERROR: WORKDIR ${WORKDIR} must exist and be a directory"
+    print_usage
+    exit 1
+fi
+if [[ -z "${PULL_SECRET_FILE}" || ! -f "${PULL_SECRET_FILE}" ]]; then
+    echo "ERROR: Pull secret file not found: ${PULL_SECRET_FILE:-<not provided>}"
+    print_usage
+    exit 1
+fi
+
+print_step "Checking dependencies"
 if ! echo '{}' | yq -y '.' > /dev/null 2>&1; then
     echo "ERROR: python yq required (pip install yq)" >&2
     exit 1
 fi
 
-SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APPLIANCE_CACHE="${SCRIPTDIR}/../appliance/cache"
 
-pull_secret_file="${1:-}"
+APPLIANCE_CACHE="${WORKDIR}/appliance/cache"
 
-if [[ -z "${pull_secret_file}" || ! -f "${pull_secret_file}" ]]; then
-    echo "ERROR: Pull secret file not found: ${pull_secret_file:-<not provided>}"
-    echo "Usage: $0 <pull_secret_file> [config_image_dir]"
-    exit 1
-fi
-
-config_image_dir="$(realpath "${2:-${SCRIPTDIR}/configimage}")"
-
-# Use openshift-install from the appliance cache
-openshift_install=$(find "${APPLIANCE_CACHE}" -name 'openshift-install' -type f 2>/dev/null | head -1)
-if [[ -z "${openshift_install}" || ! -x "${openshift_install}" ]]; then
+print_step "Use openshift-install from the appliance cache"
+OPENSHIFT_INSTALL=$(find "${APPLIANCE_CACHE}" -name 'openshift-install' -type f 2>/dev/null | head -1)
+if [[ -z "${OPENSHIFT_INSTALL}" || ! -x "${OPENSHIFT_INSTALL}" ]]; then
     echo "ERROR: openshift-install not found in ${APPLIANCE_CACHE}. Build the appliance first."
     exit 1
 fi
-echo "Using: ${openshift_install}"
+echo "Using: ${OPENSHIFT_INSTALL}"
 
-# ============================================================
-# Prepare config-image work directory
-# ============================================================
-mkdir -p "${config_image_dir}"
+print_step "Prepare config-image work directory"
+CONFIG_IMAGE_DIR="$(realpath "${WORKDIR}/configimage/")"
+mkdir -p "${CONFIG_IMAGE_DIR}"
 
-# Generate install-config.yaml from base template with injected pull secret
-pull_secret="$(jq -c . "${pull_secret_file}")"
-yq -y ".pullSecret = $(echo "${pull_secret}" | jq -R .)" \
-    "${SCRIPTDIR}/install-config.yaml.base" > "${config_image_dir}/install-config.yaml"
+print_step "Generate install-config.yaml from base template with injected pull secret"
+PULL_SECRET="$(jq -c . "${PULL_SECRET_FILE}")"
+yq -y ".pullSecret = $(echo "${PULL_SECRET}" | jq -R .)" \
+    "${SCRIPTDIR}/install-config.yaml.base" > "${CONFIG_IMAGE_DIR}/install-config.yaml"
 
-cp "${SCRIPTDIR}/agent-config.yaml" "${config_image_dir}/"
+cp "${SCRIPTDIR}/agent-config.yaml" "${CONFIG_IMAGE_DIR}/"
 
-# Remove namespace fields that cause strict diff failures
-# in the appliance's load-config-iso.sh
-sed -i '/^  namespace:/d' "${config_image_dir}/agent-config.yaml"
-sed -i '/^  namespace:/d' "${config_image_dir}/install-config.yaml"
+print_step "Remove namespace fields that cause strict diff failures in the appliance's load-config-iso.sh"
+sed -i '/^  namespace:/d' "${CONFIG_IMAGE_DIR}/agent-config.yaml"
+sed -i '/^  namespace:/d' "${CONFIG_IMAGE_DIR}/install-config.yaml"
 
-# ============================================================
-# Generate MachineConfig manifests from rawconfig butane sources
-# ============================================================
-extra_manifests_dir="${config_image_dir}/openshift"
+print_step "Generate MachineConfig manifests from rawconfig butane sources"
+EXTRA_MANIFESTS_DIR="${CONFIG_IMAGE_DIR}/openshift"
 
-"${SCRIPTDIR}/generate_machineconfigs.sh" "${extra_manifests_dir}"
+"${SCRIPTDIR}/generate_machineconfigs.sh" "${EXTRA_MANIFESTS_DIR}"
 
-# ============================================================
-# Create the config-image ISO
-# ============================================================
-echo "==> Creating config-image ISO..."
+print_step "Create the config-image ISO"
+"${OPENSHIFT_INSTALL}" --log-level=debug --dir="${CONFIG_IMAGE_DIR}" agent create config-image
 
-"${openshift_install}" --log-level=debug --dir="${config_image_dir}" agent create config-image
-
-# Copy auth files alongside the ISO for wait-for access
-if [[ -d "${config_image_dir}/auth" ]]; then
-    echo "  Auth files available at ${config_image_dir}/auth/"
+print_step "Copy auth files alongside the ISO for wait-for access"
+if [[ -d "${CONFIG_IMAGE_DIR}/auth" ]]; then
+    echo "  Auth files available at ${CONFIG_IMAGE_DIR}/auth/"
 fi
 
-echo "==> Done: ${config_image_dir}/agentconfig.noarch.iso"
+echo "==> Done: ${CONFIG_IMAGE_DIR}/agentconfig.noarch.iso"

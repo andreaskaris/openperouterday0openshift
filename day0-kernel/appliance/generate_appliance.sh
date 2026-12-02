@@ -3,114 +3,112 @@
 # OpenPERouter quadlets, configs, registry mirrors, DNS overrides,
 # and the ignition hack agent into it.
 #
-# Usage: generate_appliance.sh <pull_secret_file> [ssh_key_file]
+# Usage: generate_appliance.sh <WORKDIR> <PULL_SECRET_FILE>
 #
-#   pull_secret_file  Path to the pull secret JSON file (required)
-#   ssh_key_file      Path to an SSH public key file (optional)
+#   WORKDIR           Working directory where all artifacts are
+#                     generated (required, created if it does not exist)
+#   PULL_SECRET_FILE  Path to the pull secret JSON file (required)
 #
 # The script generates appliance-config.yaml from the .base template,
-# injects the pull secret (and optionally the SSH key), then builds
-# and patches the appliance ISO.
+# injects the pull secret, then builds and patches the appliance ISO.
+#
+# The ISO is written to <WORKDIR>/appliance/appliance.iso
 #
 # Requires: coreos-installer, jq, yq, butane, podman
 
 set -euo pipefail
 
-if ! echo '{}' | yq -y '.' > /dev/null 2>&1; then
-    echo "ERROR: python yq required (pip install yq)" >&2
-    exit 1
-fi
-
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+print_usage() {
+    echo "Usage: ${0} <WORKDIR> <PULL_SECRET_FILE>"
+}
+
+print_step() {
+  echo "============================================="
+  echo "${1}"
+  echo "============================================="
+}
 APPLIANCE_IMAGE="${APPLIANCE_IMAGE:-quay.io/edge-infrastructure/openshift-appliance:latest}"
 OCP_RELEASE_VERSION="${OCP_RELEASE_VERSION:-4.22}"
 OPENSHIFT_RELEASE_IMAGE="${OPENSHIFT_RELEASE_IMAGE:-quay.io/openshift-release-dev/ocp-release:4.22.3-x86_64}"
 IMAGE_OPENPEROUTER_OPERATOR="${IMAGE_OPENPEROUTER_OPERATOR:-quay.io/redhat-user-workloads/telco-5g-tenant/openperouter-operator-5-0:latest}"
 
-pull_secret_file="${1:-}"
-ssh_key_file="${2:-}"
-
-if [[ -z "${pull_secret_file}" || ! -f "${pull_secret_file}" ]]; then
-    echo "ERROR: Pull secret file not found: ${pull_secret_file:-<not provided>}"
-    echo "Usage: $0 <pull_secret_file> [ssh_key_file]"
+print_step "Checking parameters"
+WORKDIR="${1:-}"
+PULL_SECRET_FILE="${2:-}"
+if [[ -z "${WORKDIR}" ]]; then
+    echo "ERROR: <WORKDIR> not provided"
+    print_usage
+    exit 1
+fi
+if [[ -e "${WORKDIR}" ]] && ! [[ -d "${WORKDIR}" ]]; then
+    echo "ERROR: WORKDIR ${WORKDIR} must be non-existing or a directory"
+    print_usage
+    exit 1
+fi
+if [[ -z "${PULL_SECRET_FILE}" || ! -f "${PULL_SECRET_FILE}" ]]; then
+    echo "ERROR: Pull secret file not found: ${PULL_SECRET_FILE:-<not provided>}"
+    print_usage
     exit 1
 fi
 
-if [[ -n "${ssh_key_file}" && ! -f "${ssh_key_file}" ]]; then
-    echo "ERROR: SSH key file not found: ${ssh_key_file}"
+print_step "Checking dependencies"
+if ! echo '{}' | yq -y '.' > /dev/null 2>&1; then
+    echo "ERROR: python yq required (pip install yq)" >&2
     exit 1
 fi
 
-# ============================================================
-# Step 1: Generate appliance-config.yaml from base template
-# ============================================================
-echo "==> Generating appliance-config.yaml..."
+print_step "Making sure applicance directory exists"
+APPLIANCE_DIR="${WORKDIR}/appliance/"
+mkdir -p "${APPLIANCE_DIR}"
 
-base_config="${SCRIPTDIR}/appliance-config.yaml.base"
-config="${SCRIPTDIR}/appliance-config.yaml"
-
-if [[ ! -f "${base_config}" ]]; then
-    echo "ERROR: Base config not found: ${base_config}"
+print_step "Generate appliance-config.yaml from base template"
+BASE_CONFIG="${SCRIPTDIR}/appliance-config.yaml.base"
+CONFIG="${APPLIANCE_DIR}/appliance-config.yaml"
+if [[ ! -f "${BASE_CONFIG}" ]]; then
+    echo "ERROR: Base config not found: ${BASE_CONFIG}"
     exit 1
 fi
+PULL_SECRET="$(jq -c . "${PULL_SECRET_FILE}")"
+CONFIG_TMP=$(mktemp -p "${APPLIANCE_DIR}")
+cp "${BASE_CONFIG}" "${CONFIG}"
 
-pull_secret="$(jq -c . "${pull_secret_file}")"
+print_step "Set pull secret"
+yq -y ".pullSecret = $(echo "${PULL_SECRET}" | jq -R .)" "${CONFIG}" > "${CONFIG_TMP}"
+mv "${CONFIG_TMP}" "${CONFIG}"
 
-config_tmp=$(mktemp)
-cp "${base_config}" "${config}"
+print_step "Replace OCP release image"
+yq -y ".ocpRelease = {version: \"${OCP_RELEASE_VERSION}\", url: \"${OPENSHIFT_RELEASE_IMAGE}\"}" "${CONFIG}" > "${CONFIG_TMP}"
+mv "${CONFIG_TMP}" "${CONFIG}"
 
-# Replace pull secret
-yq -y ".pullSecret = $(echo "${pull_secret}" | jq -R .)" "${config}" > "${config_tmp}"
-mv "${config_tmp}" "${config}"
-
-# Replace ssh key
-if [[ -n "${ssh_key_file}" ]]; then
-  ssh_key="$(cat "${ssh_key_file}")"
-  yq -y ".sshKey = \"${ssh_key}\"" "${config}" > "${config_tmp}"
-  mv "${config_tmp}" "${config}"
-fi
-
-# Replace OCP release image
-yq -y ".ocpRelease = {version: \"${OCP_RELEASE_VERSION}\", url: \"${OPENSHIFT_RELEASE_IMAGE}\"}" "${config}" > "${config_tmp}"
-mv "${config_tmp}" "${config}"
-
-# Set additionalImages
+print_step "Set additionalImages"
+# shellcheck disable=SC2140
 yq -y ".additionalImages = ["\
 "{name: \"${IMAGE_OPENPEROUTER_OPERATOR}\"},"\
 "{name: \"quay.io/mavazque/ign-converter:latest\"},"\
-"{name: \"registry.redhat.io/rhel9/support-tools:latest\"}]" "${config}" > "${config_tmp}"
-mv "${config_tmp}" "${config}"
+"{name: \"registry.redhat.io/rhel9/support-tools:latest\"}]" "${CONFIG}" > "${CONFIG_TMP}"
+mv "${CONFIG_TMP}" "${CONFIG}"
 
-# ============================================================
-# Step 2: Build the appliance live ISO
-# ============================================================
-echo "==> Building appliance live ISO..."
-
-asset_dir="$(realpath "${SCRIPTDIR}")"
-
-# Clean any previous build so the appliance tool doesn't skip
+print_step "Clean any previous build so the appliance tool doesn't skip"
+ASSET_DIR="$(realpath "${APPLIANCE_DIR}")"
+APPLIANCE_ISO="${ASSET_DIR}/appliance.iso"
 sudo podman run -it --rm --privileged --net=host \
-    -v "${asset_dir}:/assets:Z" \
+    -v "${ASSET_DIR}:/assets:Z" \
     "${APPLIANCE_IMAGE}" clean
 
+print_step "Build the appliance live ISO"
 sudo podman run -it --rm --pull newer --privileged --net=host \
-    -v "${asset_dir}:/assets:Z" \
+    -v "${ASSET_DIR}:/assets:Z" \
     "${APPLIANCE_IMAGE}" build live-iso --log-level=trace
-
-appliance_iso="${asset_dir}/appliance.iso"
-
-if [[ ! -f "${appliance_iso}" ]]; then
-    echo "ERROR: Appliance ISO not found after build: ${appliance_iso}"
+if [[ ! -f "${APPLIANCE_ISO}" ]]; then
+    echo "ERROR: Appliance ISO not found after build: ${APPLIANCE_ISO}"
     exit 1
 fi
+echo "==> Appliance ISO built: ${APPLIANCE_ISO}"
 
-echo "==> Appliance ISO built: ${appliance_iso}"
-
-# ============================================================
-# Step 3: Patch the ISO with OpenPERouter content and hack agent
-# ============================================================
-# The appliance tool writes cache/*/cluster-resources into asset_dir,
+print_step "Patch the ISO with OpenPERouter content and hack agent"
+# The appliance tool writes cache/*/cluster-resources into ASSET_DIR,
 # so it serves as both the config dir and the ocp_dir for patching.
 export IMAGE_OPENPEROUTER_OPERATOR
-"${SCRIPTDIR}/patch_appliance.sh" "${appliance_iso}" "${asset_dir}"
+"${SCRIPTDIR}/patch_appliance.sh" "${APPLIANCE_ISO}" "${ASSET_DIR}"
