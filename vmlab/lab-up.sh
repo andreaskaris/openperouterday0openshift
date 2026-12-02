@@ -40,54 +40,49 @@ for value in \
   "${WORKER_MEMORY}" \
   "${WORKER_DISK}" \
   "${WORKER_VCPU}"; do
-    [[ "${value}" =~ ^[1-9][0-9]*$ ]] || { echo 'VM sizing must be positive integers' >&2; exit 1; }
+    [[ "${value}" =~ ^[1-9][0-9]*$ ]] || print_fatal 'VM sizing must be positive integers'
 done
-(( MASTER_DISK >= MIN_DISK )) || { echo "MASTER_DISK must be at least ${MIN_DISK}" >&2; exit 1; }
-(( WORKER_DISK >= MIN_DISK )) || { echo "WORKER_DISK must be at least ${MIN_DISK}" >&2; exit 1; }
+(( MASTER_DISK >= MIN_DISK )) || print_fatal "MASTER_DISK must be at least ${MIN_DISK}"
+(( WORKER_DISK >= MIN_DISK )) || print_fatal "WORKER_DISK must be at least ${MIN_DISK}"
 
 print_step "Verifying dependencies (binaries)"
 for command in podman sudo nft dnsmasq chronyd virsh qemu-img ip sysctl envsubst; do
-    command -v "${command}" >/dev/null || { echo "Missing command: ${command}" >&2; exit 1; }
+    command -v "${command}" >/dev/null || print_fatal "Missing command: ${command}"
 done
-[[ -e /dev/kvm ]] || { echo 'KVM is required' >&2; exit 1; }
+[[ -e /dev/kvm ]] || print_fatal 'KVM is required'
 
 print_step "Verifying dependencies (podman and libvirt)"
 VIRSH=(virsh -c qemu:///system)
-"${VIRSH[@]}" list --all >/dev/null || { echo 'Cannot connect to system libvirt' >&2; exit 1; }
-podman info >/dev/null || { echo 'Cannot connect to Podman' >&2; exit 1; }
+"${VIRSH[@]}" list --all >/dev/null || print_fatal 'Cannot connect to system libvirt'
+podman info >/dev/null || print_fatal 'Cannot connect to Podman'
 
 print_step "Checking that libvirt resources were properly cleaned up from previous run"
 for network in openpe-underlay openpe-management; do
     if "${VIRSH[@]}" net-info "${network}" >/dev/null 2>&1; then
-        echo "libvirt network already exists: ${network}" >&2
-        exit 1
+        print_fatal "libvirt network already exists: ${network}"
     fi
 done
 for name in "${NAMES[@]}"; do
     if "${VIRSH[@]}" dominfo "openpe-${name}" >/dev/null 2>&1; then
-        echo "libvirt domain already exists: openpe-${name}" >&2
-        exit 1
+        print_fatal "libvirt domain already exists: openpe-${name}"
     fi
 done
 
 print_step "Checking that podman resources were properly cleaned up from previous run"
 for name in "${VM_BRIDGE}" "${HOST_BRIDGE}"; do
     if podman network inspect "${name}" >/dev/null 2>&1; then
-        echo "podman network already exists: ${name}"
-        exit 1
+        print_fatal "podman network already exists: ${name}"
     fi
 done
 if podman pod inspect external >/dev/null 2>&1; then
-    echo "podman pod already exists: external"
-    exit 1
+    print_fatal "podman pod already exists: external"
 fi
 if podman inspect host-frr >/dev/null 2>&1; then
-    echo "podman container already exists: host-frr"
-    exit 1
+    print_fatal "podman container already exists: host-frr"
 fi
 
 print_step "Making sure that working directory is gone"
-[[ ! -e "${LIBVIRT_WORKDIR}" ]] || { echo 'Lab files already exist; run lab-down.sh first' >&2; exit 1; }
+[[ ! -e "${LIBVIRT_WORKDIR}" ]] || print_fatal 'Lab files already exist; run lab-down.sh first'
 
 print_step "Creating working directory"
 mkdir -p "${LIBVIRT_WORKDIR}"
@@ -119,3 +114,5 @@ dnsline="192.168.110.10 api.sno-lab.example.com"
 if ! grep -q "${dnsline}" /etc/hosts; then
   echo "${dnsline}" >> /etc/hosts
 fi
+
+print_success 'OpenPERouter lab installed.'

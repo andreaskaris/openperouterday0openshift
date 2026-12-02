@@ -27,6 +27,7 @@ echo "  Workers:"
 echo "    mem: ${WORKER_MEMORY}"
 echo "    disk: ${WORKER_DISK}G"
 echo "    vcpu: ${WORKER_VCPU}"
+echo ""
 
 # Optional configurable variables
 LIBVIRT_WORKDIR="${LIBVIRT_WORKDIR:-/var/lib/libvirt/images/openpe-lab}"

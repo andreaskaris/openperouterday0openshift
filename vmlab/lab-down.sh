@@ -22,4 +22,4 @@ print_step "Removing DNS"
 dnsline="192.168.110.10 api.sno-lab.example.com"
 sed -i "/${dnsline}/d" /etc/hosts
 
-echo 'OpenPERouter lab removed.'
+print_success 'OpenPERouter lab removed.'
