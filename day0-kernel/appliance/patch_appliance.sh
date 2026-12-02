@@ -43,7 +43,7 @@ if [[ -z "${IMAGE_OPENPEROUTER_OPERATOR:-}" ]]; then
   exit 1
 fi
 echo "Patching appliance images with IMAGE_OPENPEROUTER_OPERATOR: ${IMAGE_OPENPEROUTER_OPERATOR}"
-for f in extras/quadlets/*.container; do sed -i 's|^Image=.*|Image='"${IMAGE_OPENPEROUTER_OPERATOR}"'|' "${f}";done
+for f in "${EXTRASDIR}"/quadlets/*.container; do sed -i 's|^Image=.*|Image='"${IMAGE_OPENPEROUTER_OPERATOR}"'|' "${f}";done
 
 # ============================================================
 # Step 1: Compile openperouter-master.bu → ignition
