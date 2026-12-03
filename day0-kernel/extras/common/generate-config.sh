@@ -13,8 +13,8 @@ set -euo pipefail
 #   0   - Success
 #   1   - General error
 
-log() { echo "[$(date +'%Y-%m-%d %H:%M:%S')] $*"; }
-log_step() { log "=== Step: $1 ==="; }
+log() { echo "[$(date +'%Y-%m-%d %H:%M:%S')] ${*}"; }
+log_step() { log "=== Step: ${1} ==="; }
 
 TEMPLATE_DIR="/etc/openperouter/templates"
 CONFIG_OUTPUT_DIR="/var/lib/openperouter/configs"
@@ -28,7 +28,7 @@ log_step "Determining node role"
 
 HOSTNAME="$(hostname)"
 NODE_TYPE="worker"
-if [[ "$HOSTNAME" == master* ]] || [[ "$HOSTNAME" == control-plane* ]]; then
+if [[ "${HOSTNAME}" == master* ]] || [[ "${HOSTNAME}" == control-plane* ]]; then
     NODE_TYPE="master"
 fi
 log "This node is a ${NODE_TYPE} (hostname=${HOSTNAME})"
@@ -39,7 +39,7 @@ log "This node is a ${NODE_TYPE} (hostname=${HOSTNAME})"
 log_step "Copying configuration files"
 
 mkdir -p "${CONFIG_OUTPUT_DIR}"
-log "Copying files $(ls ${TEMPLATE_DIR}/openpe_${NODE_TYPE}*.yaml) to ${CONFIG_OUTPUT_DIR}"
+log "Copying files $(ls "${TEMPLATE_DIR}"/openpe_"${NODE_TYPE}"*.yaml) to ${CONFIG_OUTPUT_DIR}"
 cp "${TEMPLATE_DIR}"/openpe_"${NODE_TYPE}"*.yaml "${CONFIG_OUTPUT_DIR}"
 
 log "Configuration generation completed successfully"

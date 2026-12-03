@@ -7,10 +7,10 @@
 # lists and systemd units) and merges the resulting ignition with
 # appliance-specific extras (registry mirrors, DNS, SSH key).
 #
-# Usage: patch_appliance.sh <appliance_iso> <ocp_dir>
+# Usage: patch_appliance.sh <APPLIANCE_ISO> <OCP_DIR>
 #
-#   appliance_iso         Path to the appliance ISO to patch
-#   ocp_dir               OCP working directory containing cache/*/cluster-resources
+#   APPLIANCE_ISO         Path to the appliance ISO to patch
+#   OCP_DIR               OCP working directory containing cache/*/cluster-resources
 #
 # Requires: coreos-installer, jq, yq, butane
 
@@ -20,11 +20,11 @@ SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXTRASDIR="$(cd "${SCRIPTDIR}/../extras" && pwd)"
 RAWCONFIG_BU="${SCRIPTDIR}/../configimage/openperouter-master.bu"
 
-appliance_iso="$1"
-ocp_dir="$2"
+APPLIANCE_ISO="${1}"
+OCP_DIR="${2}"
 
-if [[ ! -f "${appliance_iso}" ]]; then
-    echo "ERROR: Appliance ISO not found: ${appliance_iso}"
+if [[ ! -f "${APPLIANCE_ISO}" ]]; then
+    echo "ERROR: Appliance ISO not found: ${APPLIANCE_ISO}"
     exit 1
 fi
 
@@ -43,20 +43,20 @@ if [[ -z "${IMAGE_OPENPEROUTER_OPERATOR:-}" ]]; then
   exit 1
 fi
 echo "Patching appliance images with IMAGE_OPENPEROUTER_OPERATOR: ${IMAGE_OPENPEROUTER_OPERATOR}"
-for f in "${EXTRASDIR}"/quadlets/*.container; do sed -i 's|^Image=.*|Image='"${IMAGE_OPENPEROUTER_OPERATOR}"'|' "${f}";done
+for FILE in "${EXTRASDIR}"/quadlets/*.container; do sed -i 's|^Image=.*|Image='"${IMAGE_OPENPEROUTER_OPERATOR}"'|' "${FILE}";done
 
 # ============================================================
 # Step 1: Compile openperouter-master.bu → ignition
 # ============================================================
 echo "==> Compiling openperouter-master.bu..."
 
-tmpdir=$(mktemp -d)
-trap 'rm -rf "${tmpdir}"' EXIT
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "${TMP_DIR}"' EXIT
 
 # butane --raw on an openshift-variant .bu outputs ignition JSON directly
 # (without --raw it would produce a MachineConfig YAML wrapper)
 butane --raw --strict --files-dir="${EXTRASDIR}" "${RAWCONFIG_BU}" \
-    > "${tmpdir}/openperouter.ign"
+    > "${TMP_DIR}/openperouter.ign"
 
 
 # ============================================================
@@ -64,48 +64,48 @@ butane --raw --strict --files-dir="${EXTRASDIR}" "${RAWCONFIG_BU}" \
 # ============================================================
 echo "==> Building appliance extras..."
 
-staging="${tmpdir}/staging"
-mkdir -p "${staging}"
+STAGING="${TMP_DIR}/staging"
+mkdir -p "${STAGING}"
 
-bu="${tmpdir}/extras.bu"
-bu_files=""
-bu_units=""
+BU="${TMP_DIR}/extras.bu"
+BU_FILES=""
+BU_UNITS=""
 
 # --- Generate registries.conf drop-in ---
-registries_conf="${staging}/appliance-mirrors.conf"
-cluster_resources="${ocp_dir}/cache/"*"/cluster-resources"
+REGISTRIES_CONF="${STAGING}/appliance-mirrors.conf"
+CLUSTER_RESOURCES="${OCP_DIR}/cache/"*"/cluster-resources"
 {
-    for yaml_file in ${cluster_resources}/idms-oc-mirror.yaml ${cluster_resources}/itms-oc-mirror.yaml; do
-        if [[ ! -f "${yaml_file}" ]]; then
+    for YAML_FILE in ${CLUSTER_RESOURCES}/idms-oc-mirror.yaml ${CLUSTER_RESOURCES}/itms-oc-mirror.yaml; do
+        if [[ ! -f "${YAML_FILE}" ]]; then
             continue
         fi
-        if [[ "${yaml_file}" == *idms* ]]; then
-            digest_only="true"
+        if [[ "${YAML_FILE}" == *idms* ]]; then
+            DIGEST_ONLY="true"
         else
-            digest_only="false"
+            DIGEST_ONLY="false"
         fi
-        yq -r '.spec.imageDigestMirrors // .spec.imageTagMirrors // [] | .[] | .source as $src | .mirrors[] | [$src, .] | @tsv' "${yaml_file}" | \
-        while IFS=$'\t' read -r source mirror; do
+        yq -r '.spec.imageDigestMirrors // .spec.imageTagMirrors // [] | .[] | .source as $src | .mirrors[] | [$src, .] | @tsv' "${YAML_FILE}" | \
+        while IFS=$'\t' read -r SOURCE MIRROR; do
             cat <<TOML
 
 [[registry]]
   prefix = ""
-  location = "${source}"
-  mirror-by-digest-only = ${digest_only}
+  location = "${SOURCE}"
+  mirror-by-digest-only = ${DIGEST_ONLY}
 
   [[registry.mirror]]
-    location = "${mirror}"
+    location = "${MIRROR}"
     insecure = true
 TOML
         done
     done
-} > "${registries_conf}"
+} > "${REGISTRIES_CONF}"
 
 # The appliance embeds additionalImages into its local registry but the
 # auto-generated IDMS/ITMS only cover OCP release images.  Add a mirror
 # rule so that registry.redhat.io pulls (e.g. toolbox, support-tools)
 # are served from the appliance registry.
-cat >> "${registries_conf}" <<TOML
+cat >> "${REGISTRIES_CONF}" <<TOML
 
 [[registry]]
   prefix = ""
@@ -117,8 +117,8 @@ cat >> "${registries_conf}" <<TOML
     insecure = true
 TOML
 
-if [[ -s "${registries_conf}" ]]; then
-    bu_files+="    - path: /etc/containers/registries.conf.d/appliance-mirrors.conf
+if [[ -s "${REGISTRIES_CONF}" ]]; then
+    BU_FILES+="    - path: /etc/containers/registries.conf.d/appliance-mirrors.conf
       mode: 0644
       overwrite: true
       contents:
@@ -127,8 +127,8 @@ if [[ -s "${registries_conf}" ]]; then
 fi
 
 # --- Patch set-hostname.sh to wait for /etc/assisted/hostnames ---
-cp "${SCRIPTDIR}/set-hostname.sh" "${staging}/set-hostname.sh"
-bu_files+="    - path: /usr/local/bin/set-hostname.sh
+cp "${SCRIPTDIR}/set-hostname.sh" "${STAGING}/set-hostname.sh"
+BU_FILES+="    - path: /usr/local/bin/set-hostname.sh
       mode: 0755
       overwrite: true
       contents:
@@ -138,8 +138,8 @@ bu_files+="    - path: /usr/local/bin/set-hostname.sh
 # --- Override container signature policy ---
 # The default policy.json requires GPG signatures for registry.redhat.io
 # images, but the appliance mirror copy is unsigned.
-policy_json="${staging}/appliance-policy.json"
-cat > "${policy_json}" <<'POLICY'
+POLICY_JSON="${STAGING}/appliance-policy.json"
+cat > "${POLICY_JSON}" <<'POLICY'
 {
     "default": [{"type": "insecureAcceptAnything"}],
     "transports": {
@@ -153,7 +153,7 @@ cat > "${policy_json}" <<'POLICY'
     }
 }
 POLICY
-bu_files+="    - path: /etc/containers/policy.json
+BU_FILES+="    - path: /etc/containers/policy.json
       mode: 0644
       overwrite: true
       contents:
@@ -161,8 +161,8 @@ bu_files+="    - path: /etc/containers/policy.json
 "
 
 # --- Compile extras butane → ignition ---
-extras_ign="${tmpdir}/extras.ign"
-if [[ -n "${bu_files}" || -n "${bu_units}" ]]; then
+EXTRAS_IGN="${TMP_DIR}/extras.ign"
+if [[ -n "${BU_FILES}" || -n "${BU_UNITS}" ]]; then
     {
         echo "variant: fcos"
         echo "version: 1.5.0"
@@ -173,21 +173,21 @@ if [[ -n "${bu_files}" || -n "${bu_units}" ]]; then
             echo "      ssh_authorized_keys:"
             echo "        - \"${SSH_PUB_KEY}\""
         fi
-        if [[ -n "${bu_files}" ]]; then
+        if [[ -n "${BU_FILES}" ]]; then
             echo "storage:"
             echo "  files:"
-            printf '%s' "${bu_files}"
+            printf '%s' "${BU_FILES}"
         fi
-        if [[ -n "${bu_units}" ]]; then
+        if [[ -n "${BU_UNITS}" ]]; then
             echo "systemd:"
             echo "  units:"
-            printf '%s' "${bu_units}"
+            printf '%s' "${BU_UNITS}"
         fi
-    } > "${bu}"
+    } > "${BU}"
 
-    butane --raw --strict -d "${staging}" "${bu}" > "${extras_ign}"
+    butane --raw --strict -d "${STAGING}" "${BU}" > "${EXTRAS_IGN}"
 else
-    echo '{"ignition":{"version":"3.4.0"}}' > "${extras_ign}"
+    echo '{"ignition":{"version":"3.4.0"}}' > "${EXTRAS_IGN}"
 fi
 
 # ============================================================
@@ -196,8 +196,8 @@ fi
 echo "==> Merging ignition into appliance ISO..."
 
 # Extract existing ISO ignition
-sudo coreos-installer iso ignition show "${appliance_iso}" > "${tmpdir}/original.ign" 2>/dev/null \
-    || echo '{"ignition":{"version":"3.4.0"}}' > "${tmpdir}/original.ign"
+sudo coreos-installer iso ignition show "${APPLIANCE_ISO}" > "${TMP_DIR}/original.ign" 2>/dev/null \
+    || echo '{"ignition":{"version":"3.4.0"}}' > "${TMP_DIR}/original.ign"
 
 # Merge: original + openperouter + extras
 # Strip files/units from original that extras or openperouter override,
@@ -221,11 +221,11 @@ jq -s '
         .passwd = (.passwd // {}) |
         .passwd.users = ((.passwd.users // []) + ($ext.passwd.users // []))
     else . end
-' "${tmpdir}/original.ign" "${tmpdir}/openperouter.ign" "${extras_ign}" \
-    > "${tmpdir}/merged.ign"
+' "${TMP_DIR}/original.ign" "${TMP_DIR}/openperouter.ign" "${EXTRAS_IGN}" \
+    > "${TMP_DIR}/merged.ign"
 
 # Embed merged ignition into ISO
-sudo coreos-installer iso ignition embed -f -i "${tmpdir}/merged.ign" "${appliance_iso}"
+sudo coreos-installer iso ignition embed -f -i "${TMP_DIR}/merged.ign" "${APPLIANCE_ISO}"
 
 echo "==> Embedded OpenPERouter ignition into appliance ISO"
 
@@ -233,7 +233,7 @@ echo "==> Embedded OpenPERouter ignition into appliance ISO"
 # Step 4: Embed ignition hack agent
 # ============================================================
 if [[ -x "${SCRIPTDIR}/hackagent.sh" ]]; then
-    "${SCRIPTDIR}/hackagent.sh" "${appliance_iso}"
+    "${SCRIPTDIR}/hackagent.sh" "${APPLIANCE_ISO}"
 fi
 
-echo "==> Done! Appliance ISO patched: ${appliance_iso}"
+echo "==> Done! Appliance ISO patched: ${APPLIANCE_ISO}"

@@ -9,8 +9,8 @@ echo "Building the neighbor list"
 NEIGHBOR_LIST=""
 OLD_IFS="${IFS}"
 IFS=","
-for bgp_peer in ${BGP_PEERS_OPENSHIFT}; do
-  NEIGHBOR_LIST="${NEIGHBOR_LIST} neighbor ${bgp_peer} peer-group PE-NODES
+for BGP_PEER in ${BGP_PEERS_OPENSHIFT}; do
+  NEIGHBOR_LIST="${NEIGHBOR_LIST} neighbor ${BGP_PEER} peer-group PE-NODES
 "
 done
 IFS="${OLD_IFS}"
@@ -19,8 +19,8 @@ echo "Building the IPv4 unicast network statements"
 NETWORKS_LIST_IPV4=""
 OLD_IFS="${IFS}"
 IFS=","
-for network in ${ADVERTISE_NETWORKS_IPV4}; do
-  NETWORKS_LIST_IPV4="${NETWORKS_LIST_IPV4} network ${network}
+for NETWORK in ${ADVERTISE_NETWORKS_IPV4}; do
+  NETWORKS_LIST_IPV4="${NETWORKS_LIST_IPV4} network ${NETWORK}
 "
 done
 IFS="${OLD_IFS}"
@@ -29,8 +29,8 @@ echo "Building the IPv6 unicast network statements"
 NETWORKS_LIST_IPV6=""
 OLD_IFS="${IFS}"
 IFS=","
-for network in ${ADVERTISE_NETWORKS_IPV6}; do
-  NETWORKS_LIST_IPV6="${NETWORKS_LIST_IPV6} network ${network}
+for NETWORK in ${ADVERTISE_NETWORKS_IPV6}; do
+  NETWORKS_LIST_IPV6="${NETWORKS_LIST_IPV6} network ${NETWORK}
 "
 done
 IFS="${OLD_IFS}"

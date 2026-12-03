@@ -7,64 +7,64 @@ REGISTRY_DATA_DIR=/var/lib/iri-registry
 # The name must NOT start with "agent"
 DEV_NAME=ocp-registry-data
 MNT_DIR=/mnt/agentdata
-DATA_FILES=$ISO_DIR/registry/data*
+DATA_FILES=${ISO_DIR}/registry/data*
 
 verify_registry_data_readable() {
-    if mountpoint -q "$MNT_DIR" 2>/dev/null || [[ -L "$MNT_DIR" ]]; then
+    if mountpoint -q "${MNT_DIR}" 2>/dev/null || [[ -L "${MNT_DIR}" ]]; then
         :
     else
-        echo "ERROR: $MNT_DIR is not a mount point or symlink to registry data after agent data setup." >&2
+        echo "ERROR: ${MNT_DIR} is not a mount point or symlink to registry data after agent data setup." >&2
         exit 1
     fi
 }
 
 create_data_device() {
-    local loop_sizes=()
-    local f device
-    for f in $DATA_FILES
+    local LOOP_SIZES=()
+    local FILE DEVICE
+    for FILE in ${DATA_FILES}
     do
-        device=$(losetup --find --show --read-only "$f")
-        loop_sizes+=("$device")
+        DEVICE=$(losetup --find --show --read-only "${FILE}")
+        LOOP_SIZES+=("${DEVICE}")
     done
 
-    local start=0
-    local size
+    local START=0
+    local SIZE
     (
-        for device in "${loop_sizes[@]}"; do
-            size=$(blockdev --getsz "$device")
-            echo "$start $size linear $device 0"
-            start=$((start + size))
+        for DEVICE in "${LOOP_SIZES[@]}"; do
+            SIZE=$(blockdev --getsz "${DEVICE}")
+            echo "${START} ${SIZE} linear ${DEVICE} 0"
+            START=$((START + SIZE))
         done
     ) | dmsetup create "${DEV_NAME}"
 }
 
 wait_for_iso_mount() {
-    while ! mountpoint -q $ISO_DIR; do
-        echo "Waiting for $ISO_DIR to be fully mounted..."
+    while ! mountpoint -q "${ISO_DIR}"; do
+        echo "Waiting for ${ISO_DIR} to be fully mounted..."
         sleep 5
     done
 }
 
 mount_registry_data_iso() {
     # Mount the registry data directory if exists (>=4.21)
-    if [ -d "$REGISTRY_DATA_DIR" ]; then
-        if [ ! -L "$MNT_DIR" ]; then
-            rm -rf $MNT_DIR
-            ln -s $REGISTRY_DATA_DIR $MNT_DIR
+    if [ -d "${REGISTRY_DATA_DIR}" ]; then
+        if [ ! -L "${MNT_DIR}" ]; then
+            rm -rf "${MNT_DIR}"
+            ln -s "${REGISTRY_DATA_DIR}" "${MNT_DIR}"
         fi
         return
     fi
 
-    registry_data_iso=/home/core/registry_data.iso
-    if [ ! -f "$registry_data_iso" ]; then
+    REGISTRY_DATA_ISO=/home/core/registry_data.iso
+    if [ ! -f "${REGISTRY_DATA_ISO}" ]; then
         wait_for_iso_mount
-        cat $DATA_FILES > "$registry_data_iso"
+        cat ${DATA_FILES} > "${REGISTRY_DATA_ISO}"
     fi
 
-    mount -o ro "$registry_data_iso" "$MNT_DIR"
+    mount -o ro "${REGISTRY_DATA_ISO}" "${MNT_DIR}"
 }
 
-mkdir -p $MNT_DIR
+mkdir -p "${MNT_DIR}"
 
 if [ "true" = "true" ]; then
     if [ "true" = "true" ]; then
@@ -74,14 +74,14 @@ if [ "true" = "true" ]; then
             create_data_device
         fi
 
-        if ! mountpoint -q "$MNT_DIR"; then
-            mount -o ro "/dev/mapper/${DEV_NAME}" "$MNT_DIR"
+        if ! mountpoint -q "${MNT_DIR}"; then
+            mount -o ro "/dev/mapper/${DEV_NAME}" "${MNT_DIR}"
         fi
     else
         mount_registry_data_iso
     fi
 else # Disk image mode
-    mount -o ro /dev/disk/by-partlabel/agentdata "$MNT_DIR"
+    mount -o ro /dev/disk/by-partlabel/agentdata "${MNT_DIR}"
 fi
 
 verify_registry_data_readable

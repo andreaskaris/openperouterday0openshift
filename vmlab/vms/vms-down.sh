@@ -8,20 +8,20 @@ VIRSH=(virsh -c qemu:///system)
 NAMES=(master-0 master-1 master-2 worker-0 worker-1)
 
 for i in "${!NAMES[@]}"; do
-    name="${NAMES[${i}]}"
-    domain="openpe-${name}"
-    if "${VIRSH[@]}" dominfo "${domain}" >/dev/null 2>&1; then
-        "${VIRSH[@]}" destroy "${domain}" || true
-        "${VIRSH[@]}" undefine "${domain}" || true
+    NAME="${NAMES[${i}]}"
+    DOMAIN="openpe-${NAME}"
+    if "${VIRSH[@]}" dominfo "${DOMAIN}" >/dev/null 2>&1; then
+        "${VIRSH[@]}" destroy "${DOMAIN}" || true
+        "${VIRSH[@]}" undefine "${DOMAIN}" || true
     fi
-    pf_domain="pf-${name}"
-    if "${VIRSH[@]}" net-info "${pf_domain}" >/dev/null 2>&1; then
-        "${VIRSH[@]}" net-destroy "${pf_domain}" || true
-        "${VIRSH[@]}" net-undefine "${pf_domain}" || true
+    PF_DOMAIN="pf-${NAME}"
+    if "${VIRSH[@]}" net-info "${PF_DOMAIN}" >/dev/null 2>&1; then
+        "${VIRSH[@]}" net-destroy "${PF_DOMAIN}" || true
+        "${VIRSH[@]}" net-undefine "${PF_DOMAIN}" || true
     fi
 done
-for network in openpe-underlay openpe-management; do
-    "${VIRSH[@]}" net-destroy "${network}" || true
-    "${VIRSH[@]}" net-undefine "${network}" || true
+for NETWORK in openpe-underlay openpe-management; do
+    "${VIRSH[@]}" net-destroy "${NETWORK}" || true
+    "${VIRSH[@]}" net-undefine "${NETWORK}" || true
 done
 rm -rf "${LIBVIRT_WORKDIR}"

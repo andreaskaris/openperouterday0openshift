@@ -8,7 +8,7 @@ SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPTDIR}"/common.sh
 
 print_step "Verifying input parameters"
-if (( EUID != 0 )) || (( $# != 2 )); then
+if (( EUID != 0 )) || (( ${#} != 2 )); then
   print_usage
   exit 1
 fi
@@ -33,21 +33,21 @@ WORKER_MEMORY="${WORKER_MEMORY:-8192}"
 WORKER_DISK="${WORKER_DISK:-${MIN_DISK}}"
 WORKER_VCPU="${WORKER_VCPU:-4}"
 
-for value in \
+for VALUE in \
   "${MASTER_MEMORY}" \
   "${MASTER_DISK}" \
   "${MASTER_VCPU}" \
   "${WORKER_MEMORY}" \
   "${WORKER_DISK}" \
   "${WORKER_VCPU}"; do
-    [[ "${value}" =~ ^[1-9][0-9]*$ ]] || print_fatal 'VM sizing must be positive integers'
+    [[ "${VALUE}" =~ ^[1-9][0-9]*$ ]] || print_fatal 'VM sizing must be positive integers'
 done
 (( MASTER_DISK >= MIN_DISK )) || print_fatal "MASTER_DISK must be at least ${MIN_DISK}"
 (( WORKER_DISK >= MIN_DISK )) || print_fatal "WORKER_DISK must be at least ${MIN_DISK}"
 
 print_step "Verifying dependencies (binaries)"
-for command in podman sudo nft dnsmasq chronyd virsh qemu-img ip sysctl envsubst; do
-    command -v "${command}" >/dev/null || print_fatal "Missing command: ${command}"
+for COMMAND in podman sudo nft dnsmasq chronyd virsh qemu-img ip sysctl envsubst; do
+    command -v "${COMMAND}" >/dev/null || print_fatal "Missing command: ${COMMAND}"
 done
 [[ -e /dev/kvm ]] || print_fatal 'KVM is required'
 
@@ -57,14 +57,14 @@ VIRSH=(virsh -c qemu:///system)
 podman info >/dev/null || print_fatal 'Cannot connect to Podman'
 
 print_step "Checking that libvirt resources were properly cleaned up from previous run"
-for network in openpe-underlay openpe-management; do
-    if "${VIRSH[@]}" net-info "${network}" >/dev/null 2>&1; then
-        print_fatal "libvirt network already exists: ${network}"
+for NETWORK in openpe-underlay openpe-management; do
+    if "${VIRSH[@]}" net-info "${NETWORK}" >/dev/null 2>&1; then
+        print_fatal "libvirt network already exists: ${NETWORK}"
     fi
 done
-for name in "${NAMES[@]}"; do
-    if "${VIRSH[@]}" dominfo "openpe-${name}" >/dev/null 2>&1; then
-        print_fatal "libvirt domain already exists: openpe-${name}"
+for NAME in "${NAMES[@]}"; do
+    if "${VIRSH[@]}" dominfo "openpe-${NAME}" >/dev/null 2>&1; then
+        print_fatal "libvirt domain already exists: openpe-${NAME}"
     fi
 done
 
@@ -110,9 +110,9 @@ print_step "Configuring DNS"
 # servers=10.100.0.1
 # EOF
 # systemctl restart NetworkManager
-dnsline="192.168.110.10 api.sno-lab.example.com"
-if ! grep -q "${dnsline}" /etc/hosts; then
-  echo "${dnsline}" >> /etc/hosts
+DNS_LINE="192.168.110.10 api.sno-lab.example.com"
+if ! grep -q "${DNS_LINE}" /etc/hosts; then
+  echo "${DNS_LINE}" >> /etc/hosts
 fi
 
 print_success 'OpenPERouter lab installed.'

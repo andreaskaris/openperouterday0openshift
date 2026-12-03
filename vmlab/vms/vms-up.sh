@@ -64,9 +64,9 @@ VIRSH=(virsh -c qemu:///system)
 export VM_BRIDGE
 envsubst < "${SCRIPTDIR}/xml/underlay-net.xml" > "${LIBVIRT_WORKDIR}/underlay.xml"
 envsubst < "${SCRIPTDIR}/xml/management-net.xml" > "${LIBVIRT_WORKDIR}/management.xml"
-for network in underlay management; do
-    "${VIRSH[@]}" net-define "${LIBVIRT_WORKDIR}/${network}.xml"
-    "${VIRSH[@]}" net-start "openpe-${network}"
+for NETWORK in underlay management; do
+    "${VIRSH[@]}" net-define "${LIBVIRT_WORKDIR}/${NETWORK}.xml"
+    "${VIRSH[@]}" net-start "openpe-${NETWORK}"
 done
 
 # Create VMs
@@ -74,31 +74,31 @@ done
 # enp2s0 MACs match srv6fullconfig/configimage/agent-config.yaml.
 export LIBVIRT_WORKDIR
 for i in "${!NAMES[@]}"; do
-    name="${NAMES[${i}]}"
-    export VM_NAME="openpe-${name}"
-    export NODE_NAME="${name}"
+    NAME="${NAMES[${i}]}"
+    export VM_NAME="openpe-${NAME}"
+    export NODE_NAME="${NAME}"
     export IDLE_MAC="${IDLE_MACS[${i}]}"
     export UNDERLAY_MAC="${UNDERLAY_MACS[${i}]}"
     export MANAGEMENT_MAC="${MANAGEMENT_MACS[${i}]}"
     export VM_MEMORY_MIB="${MASTER_MEMORY}"
     export VM_VCPUS="${MASTER_VCPU}"
     export VM_DISK="${MASTER_DISK}"
-    if [[ "${name}" =~ "worker-" ]]; then
+    if [[ "${NAME}" =~ "worker-" ]]; then
       export VM_MEMORY_MIB="${WORKER_MEMORY}"
       export VM_VCPUS="${WORKER_VCPU}"
       export VM_DISK="${WORKER_DISK}"
     fi
-    export VM_DISK_IMAGE="${LIBVIRT_WORKDIR}/${name}.qcow2"
+    export VM_DISK_IMAGE="${LIBVIRT_WORKDIR}/${NAME}.qcow2"
 
     qemu-img create -f qcow2 "${VM_DISK_IMAGE}" "${VM_DISK}G"
     
-    envsubst < "${SCRIPTDIR}/xml/pf-emulation-net.xml" > "${LIBVIRT_WORKDIR}/${name}-pf.xml"
-    "${VIRSH[@]}" net-define "${LIBVIRT_WORKDIR}/${name}-pf.xml"
-    "${VIRSH[@]}" net-start "pf-${name}"
+    envsubst < "${SCRIPTDIR}/xml/pf-emulation-net.xml" > "${LIBVIRT_WORKDIR}/${NAME}-pf.xml"
+    "${VIRSH[@]}" net-define "${LIBVIRT_WORKDIR}/${NAME}-pf.xml"
+    "${VIRSH[@]}" net-start "pf-${NAME}"
 
-    envsubst < "${SCRIPTDIR}/xml/domain.xml" > "${LIBVIRT_WORKDIR}/${name}.xml"
-    "${VIRSH[@]}" define "${LIBVIRT_WORKDIR}/${name}.xml"
-    "${VIRSH[@]}" start "openpe-${name}"
+    envsubst < "${SCRIPTDIR}/xml/domain.xml" > "${LIBVIRT_WORKDIR}/${NAME}.xml"
+    "${VIRSH[@]}" define "${LIBVIRT_WORKDIR}/${NAME}.xml"
+    "${VIRSH[@]}" start "openpe-${NAME}"
 
-    ip link set "pf-${name}" type bridge vlan_filtering 1
+    ip link set "pf-${NAME}" type bridge vlan_filtering 1
 done

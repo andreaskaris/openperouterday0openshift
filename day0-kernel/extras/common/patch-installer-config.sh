@@ -27,51 +27,51 @@ ENV_FILE="/usr/local/share/assisted-service/assisted-service.env"
 echo "Waiting for load-config-iso to finish..."
 for i in $(seq 1 60); do
     # Find the active load-config-iso instance and check if it completed
-    unit=$(systemctl list-units 'load-config-iso@*' --no-legend --no-pager 2>/dev/null | awk '{print $1}' | head -1)
-    if [ -n "$unit" ] && systemctl is-active --quiet "$unit" 2>/dev/null; then
-        echo "load-config-iso ($unit) has completed."
+    UNIT=$(systemctl list-units 'load-config-iso@*' --no-legend --no-pager 2>/dev/null | awk '{print $1}' | head -1)
+    if [ -n "${UNIT}" ] && systemctl is-active --quiet "${UNIT}" 2>/dev/null; then
+        echo "load-config-iso (${UNIT}) has completed."
         break
     fi
     sleep 5
 done
 
-if [ ! -f "$ENV_FILE" ]; then
-    echo "ERROR: $ENV_FILE does not exist after waiting. Failing."
+if [ ! -f "${ENV_FILE}" ]; then
+    echo "ERROR: ${ENV_FILE} does not exist after waiting. Failing."
     exit 1
 fi
 
-if grep -q "^ENABLE_VIRTUAL_INTERFACES=" "$ENV_FILE"; then
+if grep -q "^ENABLE_VIRTUAL_INTERFACES=" "${ENV_FILE}"; then
     echo "ENABLE_VIRTUAL_INTERFACES already set, updating."
-    if sed -i 's/ENABLE_VIRTUAL_INTERFACES=.*/ENABLE_VIRTUAL_INTERFACES=true/' "$ENV_FILE"; then
+    if sed -i 's/ENABLE_VIRTUAL_INTERFACES=.*/ENABLE_VIRTUAL_INTERFACES=true/' "${ENV_FILE}"; then
         echo "SUCCESS: ENABLE_VIRTUAL_INTERFACES injection complete."
     else
-        echo "ERROR: Failed to replace ENABLE_VIRTUAL_INTERFACES in $ENV_FILE."
+        echo "ERROR: Failed to replace ENABLE_VIRTUAL_INTERFACES in ${ENV_FILE}."
         exit 1
     fi
 else
     echo "Injecting ENABLE_VIRTUAL_INTERFACES=true..."
-    if echo "ENABLE_VIRTUAL_INTERFACES=true" >> "$ENV_FILE"; then
+    if echo "ENABLE_VIRTUAL_INTERFACES=true" >> "${ENV_FILE}"; then
         echo "SUCCESS: ENABLE_VIRTUAL_INTERFACES injection complete."
     else
-        echo "ERROR: Failed to write ENABLE_VIRTUAL_INTERFACES to $ENV_FILE."
+        echo "ERROR: Failed to write ENABLE_VIRTUAL_INTERFACES to ${ENV_FILE}."
         exit 1
     fi
 fi
 
-if grep -q "^DISABLED_HOST_VALIDATIONS=" "$ENV_FILE"; then
+if grep -q "^DISABLED_HOST_VALIDATIONS=" "${ENV_FILE}"; then
     echo "DISABLED_HOST_VALIDATIONS already set, updating."
-    if sed -i 's/DISABLED_HOST_VALIDATIONS=.*/DISABLED_HOST_VALIDATIONS=belongs-to-majority-group/' "$ENV_FILE"; then
+    if sed -i 's/DISABLED_HOST_VALIDATIONS=.*/DISABLED_HOST_VALIDATIONS=belongs-to-majority-group/' "${ENV_FILE}"; then
         echo "SUCCESS: DISABLED_HOST_VALIDATIONS injection complete."
     else
-        echo "ERROR: Failed to replace DISABLED_HOST_VALIDATIONS in $ENV_FILE."
+        echo "ERROR: Failed to replace DISABLED_HOST_VALIDATIONS in ${ENV_FILE}."
         exit 1
     fi
 else
     echo "Injecting DISABLED_HOST_VALIDATIONS=belongs-to-majority-group..."
-    if echo "DISABLED_HOST_VALIDATIONS=belongs-to-majority-group" >> "$ENV_FILE"; then
+    if echo "DISABLED_HOST_VALIDATIONS=belongs-to-majority-group" >> "${ENV_FILE}"; then
         echo "SUCCESS: DISABLED_HOST_VALIDATIONS injection complete."
     else
-        echo "ERROR: Failed to write DISABLED_HOST_VALIDATIONS to $ENV_FILE."
+        echo "ERROR: Failed to write DISABLED_HOST_VALIDATIONS to ${ENV_FILE}."
         exit 1
     fi
 fi

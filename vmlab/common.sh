@@ -11,23 +11,23 @@ print_step() {
 }
 
 print_success() {
-  local bold_green
-  local color_off
+  local BOLD_GREEN
+  local COLOR_OFF
   if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
-    bold_green='\033[1;32m'
-    color_off='\033[0m'
+    BOLD_GREEN='\033[1;32m'
+    COLOR_OFF='\033[0m'
   fi
-  echo -e "${bold_green}${1}${color_off}"
+  echo -e "${BOLD_GREEN}${1}${COLOR_OFF}"
 }
 
 print_fatal() {
-  local bold_red
-  local color_off
+  local BOLD_RED
+  local COLOR_OFF
   if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then
-    bold_red='\033[1;31m'
-    color_off='\033[0m'
+    BOLD_RED='\033[1;31m'
+    COLOR_OFF='\033[0m'
   fi
-  echo -e "${0##*/}: ${bold_red}${1}${color_off}" >&2
+  echo -e "${0##*/}: ${BOLD_RED}${1}${COLOR_OFF}" >&2
   exit 1
 }
 

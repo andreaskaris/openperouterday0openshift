@@ -19,7 +19,7 @@ print_step "Tearing down podman components"
 "${SCRIPTDIR}/frr/frr-down.sh"
 
 print_step "Removing DNS"
-dnsline="192.168.110.10 api.sno-lab.example.com"
-sed -i "/${dnsline}/d" /etc/hosts
+DNS_LINE="192.168.110.10 api.sno-lab.example.com"
+sed -i "/${DNS_LINE}/d" /etc/hosts
 
 print_success 'OpenPERouter lab removed.'
