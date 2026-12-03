@@ -13,6 +13,8 @@ print_step() {
 print_success() {
   local BOLD_GREEN
   local COLOR_OFF
+  BOLD_GREEN=""
+  COLOR_OFF=""
   if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     BOLD_GREEN='\033[1;32m'
     COLOR_OFF='\033[0m'
@@ -23,6 +25,8 @@ print_success() {
 print_fatal() {
   local BOLD_RED
   local COLOR_OFF
+  BOLD_RED=""
+  COLOR_OFF=""
   if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then
     BOLD_RED='\033[1;31m'
     COLOR_OFF='\033[0m'
