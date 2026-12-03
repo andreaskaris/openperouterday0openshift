@@ -55,10 +55,8 @@ if ! echo '{}' | yq -y '.' > /dev/null 2>&1; then
     exit 1
 fi
 
-
-APPLIANCE_CACHE="${WORKDIR}/appliance/cache"
-
 print_step "Use openshift-install from the appliance cache"
+APPLIANCE_CACHE="${WORKDIR}/appliance/cache"
 OPENSHIFT_INSTALL=$(find "${APPLIANCE_CACHE}" -name 'openshift-install' -type f 2>/dev/null | head -1)
 if [[ -z "${OPENSHIFT_INSTALL}" || ! -x "${OPENSHIFT_INSTALL}" ]]; then
     echo "ERROR: openshift-install not found in ${APPLIANCE_CACHE}. Build the appliance first."
@@ -72,19 +70,20 @@ mkdir -p "${CONFIG_IMAGE_DIR}"
 
 print_step "Generate install-config.yaml from base template with injected pull secret"
 PULL_SECRET="$(jq -c . "${PULL_SECRET_FILE}")"
+RESOURCES_DIR="${SCRIPTDIR}/resources"
 yq -y ".pullSecret = $(echo "${PULL_SECRET}" | jq -R .)" \
-    "${SCRIPTDIR}/install-config.yaml.base" > "${CONFIG_IMAGE_DIR}/install-config.yaml"
+    "${RESOURCES_DIR}/install-config.yaml.base" > "${CONFIG_IMAGE_DIR}/install-config.yaml"
 
-cp "${SCRIPTDIR}/agent-config.yaml" "${CONFIG_IMAGE_DIR}/"
+cp "${RESOURCES_DIR}/agent-config.yaml" "${CONFIG_IMAGE_DIR}/"
 
 print_step "Remove namespace fields that cause strict diff failures in the appliance's load-config-iso.sh"
 sed -i '/^  namespace:/d' "${CONFIG_IMAGE_DIR}/agent-config.yaml"
 sed -i '/^  namespace:/d' "${CONFIG_IMAGE_DIR}/install-config.yaml"
 
 print_step "Generate MachineConfig manifests from rawconfig butane sources"
+EXTRAS_DIR="${WORKDIR}/extras"
 EXTRA_MANIFESTS_DIR="${CONFIG_IMAGE_DIR}/openshift"
-
-"${SCRIPTDIR}/generate_machineconfigs.sh" "${EXTRA_MANIFESTS_DIR}"
+"${SCRIPTDIR}/generate_machineconfigs.sh" "${EXTRAS_DIR}" "${EXTRA_MANIFESTS_DIR}"
 
 print_step "Create the config-image ISO"
 "${OPENSHIFT_INSTALL}" --log-level=debug --dir="${CONFIG_IMAGE_DIR}" agent create config-image

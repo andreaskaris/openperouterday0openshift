@@ -29,10 +29,6 @@ print_step() {
   echo "${1}"
   echo "============================================="
 }
-APPLIANCE_IMAGE="${APPLIANCE_IMAGE:-quay.io/edge-infrastructure/openshift-appliance:latest}"
-OCP_RELEASE_VERSION="${OCP_RELEASE_VERSION:-4.22}"
-OPENSHIFT_RELEASE_IMAGE="${OPENSHIFT_RELEASE_IMAGE:-quay.io/openshift-release-dev/ocp-release:4.22.3-x86_64}"
-IMAGE_OPENPEROUTER_OPERATOR="${IMAGE_OPENPEROUTER_OPERATOR:-quay.io/redhat-user-workloads/telco-5g-tenant/openperouter-operator-5-0:latest}"
 
 print_step "Checking parameters"
 WORKDIR="${1:-}"
@@ -42,6 +38,7 @@ if [[ -z "${WORKDIR}" ]]; then
     print_usage
     exit 1
 fi
+WORKDIR="$(realpath "${WORKDIR}")"
 if [[ -e "${WORKDIR}" ]] && ! [[ -d "${WORKDIR}" ]]; then
     echo "ERROR: WORKDIR ${WORKDIR} must be non-existing or a directory"
     print_usage
@@ -59,12 +56,18 @@ if ! echo '{}' | yq -y '.' > /dev/null 2>&1; then
     exit 1
 fi
 
+print_step "Setting optional parameters from environment"
+APPLIANCE_IMAGE="${APPLIANCE_IMAGE:-quay.io/edge-infrastructure/openshift-appliance:latest}"
+OCP_RELEASE_VERSION="${OCP_RELEASE_VERSION:-4.22}"
+OPENSHIFT_RELEASE_IMAGE="${OPENSHIFT_RELEASE_IMAGE:-quay.io/openshift-release-dev/ocp-release:4.22.3-x86_64}"
+IMAGE_OPENPEROUTER_OPERATOR="${IMAGE_OPENPEROUTER_OPERATOR:-quay.io/redhat-user-workloads/telco-5g-tenant/openperouter-operator-5-0:latest}"
+
 print_step "Making sure applicance directory exists"
 APPLIANCE_DIR="${WORKDIR}/appliance/"
 mkdir -p "${APPLIANCE_DIR}"
 
 print_step "Generate appliance-config.yaml from base template"
-BASE_CONFIG="${SCRIPTDIR}/appliance-config.yaml.base"
+BASE_CONFIG="${SCRIPTDIR}/resources/appliance-config.yaml.base"
 CONFIG="${APPLIANCE_DIR}/appliance-config.yaml"
 if [[ ! -f "${BASE_CONFIG}" ]]; then
     echo "ERROR: Base config not found: ${BASE_CONFIG}"
@@ -91,15 +94,14 @@ yq -y ".additionalImages = ["\
 mv "${CONFIG_TMP}" "${CONFIG}"
 
 print_step "Clean any previous build so the appliance tool doesn't skip"
-ASSET_DIR="$(realpath "${APPLIANCE_DIR}")"
-APPLIANCE_ISO="${ASSET_DIR}/appliance.iso"
+APPLIANCE_ISO="${APPLIANCE_DIR}/appliance.iso"
 sudo podman run -it --rm --privileged --net=host \
-    -v "${ASSET_DIR}:/assets:Z" \
+    -v "${APPLIANCE_DIR}:/assets:Z" \
     "${APPLIANCE_IMAGE}" clean
 
 print_step "Build the appliance live ISO"
 sudo podman run -it --rm --pull newer --privileged --net=host \
-    -v "${ASSET_DIR}:/assets:Z" \
+    -v "${APPLIANCE_DIR}:/assets:Z" \
     "${APPLIANCE_IMAGE}" build live-iso --log-level=trace
 if [[ ! -f "${APPLIANCE_ISO}" ]]; then
     echo "ERROR: Appliance ISO not found after build: ${APPLIANCE_ISO}"
@@ -107,8 +109,12 @@ if [[ ! -f "${APPLIANCE_ISO}" ]]; then
 fi
 echo "==> Appliance ISO built: ${APPLIANCE_ISO}"
 
+print_step "Copying extra files to workdir"
+EXTRAS_DIR="${WORKDIR}/extras"
+cp -a "${SCRIPTDIR}/../extras" "${EXTRAS_DIR}"
+
 print_step "Patch the ISO with OpenPERouter content and hack agent"
-# The appliance tool writes cache/*/cluster-resources into ASSET_DIR,
+# The appliance tool writes cache/*/cluster-resources into APPLIANCE_DIR,
 # so it serves as both the config dir and the ocp_dir for patching.
 export IMAGE_OPENPEROUTER_OPERATOR
-"${SCRIPTDIR}/patch_appliance.sh" "${APPLIANCE_ISO}" "${ASSET_DIR}"
+"${SCRIPTDIR}/patch_appliance.sh" "${APPLIANCE_ISO}" "${APPLIANCE_DIR}" "${EXTRAS_DIR}"

@@ -11,15 +11,20 @@
 set -euo pipefail
 
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXTRASDIR="$(cd "${SCRIPTDIR}/../extras" && pwd)"
 
-OUTPUT_DIR="${1}"
-mkdir -p "${OUTPUT_DIR}"
-
+# Check dependencies
 if ! command -v butane &>/dev/null; then
     echo "ERROR: butane is required but not found. Install with: sudo dnf install butane"
     exit 1
 fi
+
+# Check input parameters
+EXTRAS_DIR="${1}"
+if [[ ! -d "${EXTRAS_DIR}" ]]; then
+    echo "ERROR: Extra asset directory not found: ${EXTRAS_DIR}"
+    exit 1
+fi
+OUTPUT_DIR="${2}"
 
 echo "==> Generating MachineConfig manifests into ${OUTPUT_DIR}..."
 mkdir -p "${OUTPUT_DIR}"
@@ -27,14 +32,15 @@ mkdir -p "${OUTPUT_DIR}"
 rm -f "${OUTPUT_DIR}"/*.yaml
 
 # Compile every butane file.
-for BU in "${SCRIPTDIR}"/*.bu; do
+RESOURCES_DIR="${SCRIPTDIR}/resources"
+for BU in "${RESOURCES_DIR}"/*.bu; do
     NAME="$(basename "${BU}" .bu)"
     echo "  ${NAME}.bu"
-    butane --strict --files-dir="${EXTRASDIR}" "${BU}" -o "${OUTPUT_DIR}/${NAME}.yaml"
+    butane --strict --files-dir="${EXTRAS_DIR}" "${BU}" -o "${OUTPUT_DIR}/${NAME}.yaml"
 done
 
 echo "  set-cluster-mtu.yaml"
-cp "${EXTRASDIR}/config/set-cluster-mtu.yaml" "${OUTPUT_DIR}/set-cluster-mtu.yaml"
+cp "${EXTRAS_DIR}/config/set-cluster-mtu.yaml" "${OUTPUT_DIR}/set-cluster-mtu.yaml"
 
 if [[ -v SSH_PUB_KEY ]]; then
   for ROLE in master worker; do

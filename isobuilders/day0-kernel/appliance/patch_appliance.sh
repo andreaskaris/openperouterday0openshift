@@ -11,30 +11,44 @@
 #
 #   APPLIANCE_ISO         Path to the appliance ISO to patch
 #   OCP_DIR               OCP working directory containing cache/*/cluster-resources
+#   EXTRAS_DIR            Directory containing the extras files
 #
 # Requires: coreos-installer, jq, yq, butane
 
 set -euo pipefail
 
 SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXTRASDIR="$(cd "${SCRIPTDIR}/../extras" && pwd)"
-RAWCONFIG_BU="${SCRIPTDIR}/../configimage/openperouter-master.bu"
 
+# ============================================================
+# Capture and verify inputs
+# ============================================================
 APPLIANCE_ISO="${1}"
 OCP_DIR="${2}"
+EXTRAS_DIR="${3}"
 
 if [[ ! -f "${APPLIANCE_ISO}" ]]; then
     echo "ERROR: Appliance ISO not found: ${APPLIANCE_ISO}"
     exit 1
 fi
 
-if [[ ! -f "${RAWCONFIG_BU}" ]]; then
-    echo "ERROR: openperouter-master.bu not found: ${RAWCONFIG_BU}"
+if [[ ! -d "${OCP_DIR}" ]]; then
+    echo "ERROR: OCP asset directory not found: ${OCP_DIR}"
+    exit 1
+fi
+
+if [[ ! -d "${EXTRAS_DIR}" ]]; then
+    echo "ERROR: Extra asset directory not found: ${EXTRAS_DIR}"
     exit 1
 fi
 
 # ============================================================
-# Step 0: Replace openperouter-operator image in quadlet files
+# Create temporary working directory
+# ============================================================
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "${TMP_DIR}"' EXIT
+
+# ============================================================
+# Replace openperouter-operator image in quadlet files
 # This is a temporary hack until https://github.com/openperouter/openperouter/pull/961 and its
 # downstream version land.
 # ============================================================
@@ -43,24 +57,28 @@ if [[ -z "${IMAGE_OPENPEROUTER_OPERATOR:-}" ]]; then
   exit 1
 fi
 echo "Patching appliance images with IMAGE_OPENPEROUTER_OPERATOR: ${IMAGE_OPENPEROUTER_OPERATOR}"
-for FILE in "${EXTRASDIR}"/quadlets/*.container; do sed -i 's|^Image=.*|Image='"${IMAGE_OPENPEROUTER_OPERATOR}"'|' "${FILE}";done
+for FILE in "${EXTRAS_DIR}"/quadlets/*.container; do
+  sed -i 's|^Image=.*|Image='"${IMAGE_OPENPEROUTER_OPERATOR}"'|' "${FILE}"
+done
 
 # ============================================================
-# Step 1: Compile openperouter-master.bu → ignition
+# Compile openperouter-master.bu → ignition
 # ============================================================
+RAWCONFIG_BU="${SCRIPTDIR}/../configimage/resources/openperouter-master.bu"
+if [[ ! -f "${RAWCONFIG_BU}" ]]; then
+    echo "ERROR: openperouter-master.bu not found: ${RAWCONFIG_BU}"
+    exit 1
+fi
+
 echo "==> Compiling openperouter-master.bu..."
-
-TMP_DIR=$(mktemp -d)
-trap 'rm -rf "${TMP_DIR}"' EXIT
 
 # butane --raw on an openshift-variant .bu outputs ignition JSON directly
 # (without --raw it would produce a MachineConfig YAML wrapper)
-butane --raw --strict --files-dir="${EXTRASDIR}" "${RAWCONFIG_BU}" \
+butane --raw --strict --files-dir="${EXTRAS_DIR}" "${RAWCONFIG_BU}" \
     > "${TMP_DIR}/openperouter.ign"
 
-
 # ============================================================
-# Step 2: Build extras ignition (registry mirrors, SSH key)
+# Build extras ignition (registry mirrors, SSH key)
 # ============================================================
 echo "==> Building appliance extras..."
 
@@ -127,7 +145,7 @@ if [[ -s "${REGISTRIES_CONF}" ]]; then
 fi
 
 # --- Patch set-hostname.sh to wait for /etc/assisted/hostnames ---
-cp "${SCRIPTDIR}/set-hostname.sh" "${STAGING}/set-hostname.sh"
+cp "${SCRIPTDIR}/resources/set-hostname.sh" "${STAGING}/set-hostname.sh"
 BU_FILES+="    - path: /usr/local/bin/set-hostname.sh
       mode: 0755
       overwrite: true
@@ -191,7 +209,7 @@ else
 fi
 
 # ============================================================
-# Step 3: Merge everything into the ISO
+# Merge everything into the ISO
 # ============================================================
 echo "==> Merging ignition into appliance ISO..."
 
@@ -230,7 +248,7 @@ sudo coreos-installer iso ignition embed -f -i "${TMP_DIR}/merged.ign" "${APPLIA
 echo "==> Embedded OpenPERouter ignition into appliance ISO"
 
 # ============================================================
-# Step 4: Embed ignition hack agent
+# Embed ignition hack agent
 # ============================================================
 if [[ -x "${SCRIPTDIR}/hackagent.sh" ]]; then
     "${SCRIPTDIR}/hackagent.sh" "${APPLIANCE_ISO}"

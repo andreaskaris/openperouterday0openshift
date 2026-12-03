@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -euo pipefail
 
 if [ "${#}" -lt 1 ]; then
     echo "Usage: ${0} <rhcos-iso-path> [output-iso-path]"
